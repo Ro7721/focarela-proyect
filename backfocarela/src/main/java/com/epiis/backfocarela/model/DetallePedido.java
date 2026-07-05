@@ -12,16 +12,16 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "DatallePedido")
+@Table(name = "DetallePedido")
 public class DetallePedido {
     @Id
     @Column(name = "idDetalle")
     private String idDetalle;
     @ManyToOne()
-    @JoinColumn(name = "idPedido") 
+    @JoinColumn(name = "idPedido")
     private Pedido pedido;
     @ManyToOne()
-    @JoinColumn(name = "idProducto") 
-    private Producto producto; 
-    private Integer cantidad; 
+    @JoinColumn(name = "idProducto")
+    private Producto producto;
+    private Integer cantidad;
 }
