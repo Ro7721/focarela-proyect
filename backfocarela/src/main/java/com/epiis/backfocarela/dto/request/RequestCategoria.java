@@ -6,7 +6,6 @@ import lombok.Setter;
 @Getter
 @Setter
 public class RequestCategoria {
-
     private String nombre;
     private String descripcion;
 }
