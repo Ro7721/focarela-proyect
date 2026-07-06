@@ -1,156 +1,233 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from "react";
 
-interface Pizza {
+import Hero from "./components/Hero";
+import CategoryFilter from "./components/CategoryFilter";
+import ProductGrid from "./components/ProductGrid";
+import Footer from "./components/Footer";
+
+import CartDrawer from "./components/CartDrawer";
+
+import CheckoutModal from "./components/CheckoutModal";
+import OrderSuccess from "./components/OrderSuccessModal";
+import OrdersModal from "./components/OrdersModal";
+
+export interface Producto {
   id: number;
-  name: string;
-  description: string;
-  image: string;
-  category: string;
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  imagen: string;
+  categoria: string;
 }
 
-const pizzas: Pizza[] = [
-  {
-    id: 1,
-    name: 'Americana',
-    description: 'Jamón, queso mozzarella, salsa tomate, oregano',
-    image: '🍕',
-    category: 'clasicas'
-  },
-  {
-    id: 2,
-    name: 'Hawaiana',
-    description: 'Jamón ahumado, piña dulce, queso fundido',
-    image: '🍍',
-    category: 'especiales'
-  },
-  {
-    id: 3,
-    name: 'Pepperoni',
-    description: 'Doble pepperoni, mozzarella, toque picante',
-    image: '🍕',
-    category: 'clasicas'
-  }
-];
+export interface ItemCarrito {
+  id: number;
+  nombre: string;
+  precio: number;
+  imagen: string;
+  cantidad: number;
+  tamano: string;
+}
 
 export default function Home() {
-  const [selectedCategory, setSelectedCategory] = useState('clasicas');
-  const [cartCount, setCartCount] = useState(2);
 
-  const categories = [
-    { id: 'clasicas', label: 'Pizzas Clásicas' },
-    { id: 'especiales', label: 'Especiales' },
-    { id: 'calzones', label: 'Calzones' },
-    { id: 'bebidas', label: 'Bebidas' }
+  const [categoria, setCategoria] = useState("pizzas");
+
+  const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+
+  const [carritoAbierto, setCarritoAbierto] = useState(false);
+
+  const [checkoutAbierto, setCheckoutAbierto] = useState(false);
+
+  const [pedidoConfirmado, setPedidoConfirmado] = useState(false);
+
+  const [misPedidosAbierto, setMisPedidosAbierto] = useState(false);
+
+  const productos: Producto[] = [
+
+    {
+      id:1,
+      nombre:"Americana",
+      descripcion:"Jamón, queso mozzarella, salsa pomodoro",
+      precio:32,
+      imagen:"https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&q=80",
+      categoria:"pizzas"
+    },
+
+    {
+      id:2,
+      nombre:"Pepperoni",
+      descripcion:"Doble pepperoni y queso",
+      precio:38,
+      imagen:"https://images.unsplash.com/photo-1628840042765-356cda07504e?w=600&q=80",
+      categoria:"pizzas"
+    },
+
+    {
+      id:3,
+      nombre:"Hawaiana",
+      descripcion:"Jamón, piña y mozzarella",
+      precio:35,
+      imagen:"https://images.unsplash.com/photo-1594007654729-407eedc4be65?w=600&q=80",
+      categoria:"pizzas"
+    },
+
+    {
+      id:4,
+      nombre:"Suprema",
+      descripcion:"Carne, pollo y champiñones",
+      precio:45,
+      imagen:"https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?w=600&q=80",
+      categoria:"especiales"
+    },
+
+    {
+      id:5,
+      nombre:"Cuatro Quesos",
+      descripcion:"Mozzarella, cheddar y parmesano",
+      precio:42,
+      imagen:"https://images.unsplash.com/photo-1548365328-9f547fb0953b?w=600&q=80",
+      categoria:"especiales"
+    },
+
+    {
+      id:6,
+      nombre:"Calzone Italiano",
+      descripcion:"Jamón y queso",
+      precio:30,
+      imagen:"https://images.unsplash.com/photo-1590534247854-e97d5e3feef8?w=600&q=80",
+      categoria:"calzones"
+    },
+
+    {
+      id:7,
+      nombre:"Coca Cola 1L",
+      descripcion:"Gaseosa",
+      precio:10,
+      imagen:"https://images.unsplash.com/photo-1554866585-cd94860890b7?w=600&q=80",
+      categoria:"bebidas"
+    },
+
+    {
+      id:8,
+      nombre:"Inca Kola 1L",
+      descripcion:"Gaseosa",
+      precio:10,
+      imagen:"https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=600&q=80",
+      categoria:"bebidas"
+    },
+
+    {
+      id:9,
+      nombre:"Agua",
+      descripcion:"600 ml",
+      precio:4,
+      imagen:"https://images.unsplash.com/photo-1560023907-5f339617ea30?w=600&q=80",
+      categoria:"bebidas"
+    }
+
   ];
 
-  const handleAddToCart = () => {
-    setCartCount(cartCount + 1);
+  const productosFiltrados = productos.filter(
+
+    (p)=>p.categoria===categoria
+
+  );
+
+  const agregarProducto = (
+    producto: Producto,
+    tamano: string,
+    precioFinal: number
+  ) => {
+
+    const existe = carrito.find(
+      (item) => item.id === producto.id && item.tamano === tamano
+    );
+
+    if (existe) {
+
+      setCarrito(
+        carrito.map((item) =>
+          item.id === producto.id && item.tamano === tamano
+            ? { ...item, cantidad: item.cantidad + 1 }
+            : item
+        )
+      );
+
+    } else {
+
+      setCarrito([
+        ...carrito,
+        {
+          id: producto.id,
+          nombre: producto.nombre,
+          precio: precioFinal,
+          imagen: producto.imagen,
+          cantidad: 1,
+          tamano: tamano,
+        },
+      ]);
+
+    }
+
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <span className="text-3xl">🍕</span>
-            <h1 className="text-2xl font-bold text-red-600">FOCARELA</h1>
-          </div>
-          
-          <nav className="flex items-center gap-6">
-            <button className="text-red-600 hover:text-red-700 font-medium transition">
-              Ver Menú
-            </button>
-            <button className="relative bg-red-600 text-white px-6 py-2 rounded-full hover:bg-red-700 transition font-medium flex items-center gap-2">
-              Mi Pedido
-              <span className="bg-white text-red-600 rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold">
-                {cartCount}
-              </span>
-            </button>
-          </nav>
-        </div>
-      </header>
 
-      {/* Hero Banner */}
-      <section className="bg-gradient-to-r from-red-600 to-red-700 py-20 px-4">
-        <div className="max-w-7xl mx-auto text-center">
-          <h2 className="text-4xl md:text-5xl font-bold text-white mb-12">
-            El auténtico sabor italiano en Abancay
-          </h2>
-          
-          <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
-            <button className="bg-white text-red-600 px-8 py-3 rounded-full font-semibold hover:bg-gray-100 transition flex items-center gap-2 text-lg">
-              <span>🍕</span> Pedir Delivery
-            </button>
-            <button className="border-2 border-white text-white px-8 py-3 rounded-full font-semibold hover:bg-white hover:text-red-600 transition flex items-center gap-2 text-lg">
-              <span>🏪</span> Recojo en tienda
-            </button>
-          </div>
-        </div>
-      </section>
+  <div className="bg-gray-100 min-h-screen">
 
-      {/* Category Filter */}
-      <section className="bg-white py-8 px-4 border-b border-gray-200">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-wrap gap-3 justify-center">
-            {categories.map((category) => (
-              <button
-                key={category.id}
-                onClick={() => setSelectedCategory(category.id)}
-                className={`px-6 py-2 rounded-full font-semibold transition ${
-                  selectedCategory === category.id
-                    ? 'bg-yellow-400 text-gray-900'
-                    : 'bg-white border-2 border-gray-200 text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                {category.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+    <Hero
+      cantidad={carrito.length}
+      abrirCarrito={() => setCarritoAbierto(true)}
+      abrirPedidos={() => setMisPedidosAbierto(true)}
+    />
 
-      {/* Products Grid */}
-      <section className="max-w-7xl mx-auto px-4 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {pizzas.map((pizza) => (
-            <div
-              key={pizza.id}
-              className="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl transition transform hover:scale-105"
-            >
-              {/* Product Image Container */}
-              <div className="bg-gradient-to-b from-yellow-300 to-yellow-200 h-48 flex items-center justify-center text-6xl">
-                {pizza.image}
-              </div>
+    <CategoryFilter
+      categoria={categoria}
+      setCategoria={setCategoria}
+    />
 
-              {/* Product Info */}
-              <div className="p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-2">
-                  {pizza.name}
-                </h3>
-                <p className="text-gray-600 text-sm mb-4">
-                  {pizza.description}
-                </p>
+    <ProductGrid
+      productos={productosFiltrados}
+      agregarProducto={agregarProducto}
+    />
 
-                {/* Add Button */}
-                <button
-                  onClick={handleAddToCart}
-                  className="w-full bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition flex items-center justify-center gap-2"
-                >
-                  <span>+</span> Agregar
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+    <Footer />
 
-      {/* Footer */}
-      <footer className="bg-gray-900 text-white py-12 px-4 mt-16">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-gray-400">© 2026 FOCARELA - El auténtico sabor italiano en Abancay</p>
-        </div>
-      </footer>
-    </div>
-  );
+    <CartDrawer
+      abierto={carritoAbierto}
+      cerrar={() => setCarritoAbierto(false)}
+      carrito={carrito}
+      irAPagar={() => {
+        setCarritoAbierto(false);
+        setCheckoutAbierto(true);
+      }}
+    />
+
+    <CheckoutModal
+      abierto={checkoutAbierto}
+      cerrar={() => setCheckoutAbierto(false)}
+      confirmar={() => {
+        setCheckoutAbierto(false);
+        setPedidoConfirmado(true);
+      }}
+    />
+
+    <OrderSuccess
+      abierto={pedidoConfirmado}
+      cerrar={() => {
+        setPedidoConfirmado(false);
+        setCarrito([]);
+      }}
+    />
+
+    <OrdersModal
+      abierto={misPedidosAbierto}
+      cerrar={() => setMisPedidosAbierto(false)}
+    />
+
+  </div>
+
+);
+
 }

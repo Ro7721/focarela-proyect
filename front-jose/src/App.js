@@ -10,15 +10,21 @@ import Reportes from './pages/Reportes/Reportes';
 import SunatInterno from './pages/SunatInterno/SunatInterno';
 import Usuarios from './pages/Usuarios/Usuarios';
 import MainLayout from './layout/MainLayout';
-
+import Home from "./page/home/home";
 
 function App() {  
   const [logueado, setLogueado] = useState(false);
   const [pagina, setPagina] = useState('Dashboard');
+  
+  const modo = "cliente"; // Cambia a "admin" cuando quieras probar el panel administrativo
 
-  if (!logueado) {
-    return <Login onLogin={() => setLogueado(true)} />;
-  }
+  if (modo === "cliente") {
+  return <Home />;
+}
+
+if (!logueado) {
+  return <Login onLogin={() => setLogueado(true)} />;
+}
 
   return (
     <MainLayout pagina={pagina} onCambiarPagina={setPagina}>
