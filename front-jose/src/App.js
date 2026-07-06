@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+import Home from './page/home/home';
+
 import Login from './pages/Login/Login';
 import Dashboard from './pages/Dashboard/Dashboard';
 import Pedidos from './pages/Pedidos/Pedidos';
@@ -11,8 +15,7 @@ import SunatInterno from './pages/SunatInterno/SunatInterno';
 import Usuarios from './pages/Usuarios/Usuarios';
 import MainLayout from './layout/MainLayout';
 
-
-function App() {  
+function PanelAdmin() {
   const [logueado, setLogueado] = useState(false);
   const [pagina, setPagina] = useState('Dashboard');
 
@@ -32,6 +35,18 @@ function App() {
       {pagina === 'SUNAT / Interno' && <SunatInterno />}
       {pagina === 'Usuarios' && <Usuarios />}
     </MainLayout>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/cliente" element={<Home />} />
+        <Route path="/admin" element={<PanelAdmin />} />
+        <Route path="/" element={<Navigate to="/cliente" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
