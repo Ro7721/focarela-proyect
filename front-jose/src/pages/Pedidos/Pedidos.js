@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import './Pedidos.css';
 import { listarProductos } from '../../api/producto/apiproducto';
-import { listarClientes } from '../../api/cliente/apicliente';
-import { crearPedido, listarPedidos } from '../../api/pedido/apipedido';
+import { listarClientes, crearCliente } from '../../api/cliente/apicliente';
+import { crearPedido, listarPedidos, actualizarPedido } from '../../api/pedido/apipedido';
+import { crearVenta } from '../../api/venta/apiventa';
+import { listarUsuarios } from '../../api/usuario/apiusuario';
 import { useAuth } from '../../context/AuthContext';
+import { listarPedidosWeb, actualizarEstadoPedidoWeb } from '../../services/pedidosWeb';
 
 function Pedidos() {
   const { usuario } = useAuth();
@@ -25,6 +28,7 @@ function Pedidos() {
 
   useEffect(() => {
     cargarDatosIniciales();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function cargarDatosIniciales() {
@@ -32,13 +36,32 @@ function Pedidos() {
     setError(null);
     try {
       const [productosData, clientesData] = await Promise.all([
-        listarProductos(),
-        listarClientes(),
+        listarProductos().catch(() => []),
+        listarClientes().catch(() => []),
       ]);
+
       setProductos((productosData || []).filter(p => p.estado));
-      setClientes(clientesData || []);
+      
+      let clientesValidos = clientesData || [];
+      if (clientesValidos.length === 0) {
+        try {
+          const cliNuevo = await crearCliente({
+            nombre: 'Cliente Mostrador',
+            telefono: '999999999',
+            correo: 'mostrador@focarela.com',
+            direccion: 'Local Central',
+          });
+          clientesValidos = [cliNuevo];
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      setClientes(clientesValidos);
+      if (clientesValidos.length > 0 && !idCliente) {
+        setIdCliente(clientesValidos[0].idCliente);
+      }
     } catch (err) {
-      setError('No se pudo conectar con el backend. ¿Está corriendo en el puerto 8080?');
+      setError('No se pudo cargar la información del servidor.');
       console.error(err);
     } finally {
       setCargando(false);
@@ -46,11 +69,43 @@ function Pedidos() {
   }
 
   async function cargarPedidosActivos() {
+    const web = listarPedidosWeb();
     try {
       const data = await listarPedidos();
-      setPedidosActivos(data || []);
+      const locales = (data || []).map(p => ({
+        ...p,
+        cliente: p.clienteNombre || p.cliente?.nombre || 'Cliente local',
+        origen: 'Local',
+      }));
+      setPedidosActivos([...web, ...locales].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
     } catch (err) {
       console.error(err);
+      setPedidosActivos(web);
+    }
+  }
+
+  async function avanzarEstado(pedido) {
+    const siguiente = { Pendiente: 'En cocina', 'En cocina': 'Listo', Listo: 'Entregado' }[pedido.estado];
+    if (!siguiente) return;
+
+    if (pedido.origen === 'Web') {
+      actualizarEstadoPedidoWeb(pedido.idPedido, siguiente);
+      setPedidosActivos(prev => prev.map(p => p.idPedido === pedido.idPedido ? { ...p, estado: siguiente } : p));
+    } else {
+      try {
+        await actualizarPedido(pedido.idPedido, {
+          idCliente: pedido.idCliente || (pedido.cliente && pedido.cliente.idCliente),
+          idUsuario: pedido.idUsuario || (pedido.usuario && pedido.usuario.idUsuario) || usuario?.idUsuario,
+          estado: siguiente,
+          detalles: (pedido.detalles || []).map(d => ({
+            idProducto: d.idProducto || (d.producto && d.producto.idProducto),
+            cantidad: d.cantidad,
+          })),
+        });
+        setPedidosActivos(prev => prev.map(p => p.idPedido === pedido.idPedido ? { ...p, estado: siguiente } : p));
+      } catch (e) {
+        alert('Error al actualizar estado: ' + e.message);
+      }
     }
   }
 
@@ -70,27 +125,35 @@ function Pedidos() {
     setCarrito(prev => prev.filter(p => p.idProducto !== idProducto));
   };
 
-  const total = carrito.reduce((sum, p) => sum + p.precio * p.cantidad, 0);
+  const total = carrito.reduce((sum, p) => sum + (Number(p.precio || 0) * p.cantidad), 0);
 
   async function registrarPedido() {
     if (carrito.length === 0) {
-      alert('Agrega al menos un producto al carrito');
+      alert('Por favor agrega al menos un producto al pedido.');
       return;
     }
     if (!idCliente) {
-      alert('Selecciona un cliente');
+      alert('Por favor selecciona un cliente.');
       return;
     }
-    if (!usuario) {
-      alert('No hay un usuario con sesión iniciada.');
-      return;
+
+    let userId = usuario?.idUsuario;
+    if (!userId || userId === '1') {
+      try {
+        const uList = await listarUsuarios();
+        if (Array.isArray(uList) && uList.length > 0) {
+          userId = uList[0].idUsuario;
+        }
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     setEnviando(true);
     try {
-      await crearPedido({
+      const resPedido = await crearPedido({
         idCliente,
-        idUsuario: usuario.idUsuario,
+        idUsuario: userId,
         estado: 'Pendiente',
         detalles: carrito.map(p => ({
           idProducto: p.idProducto,
@@ -98,21 +161,34 @@ function Pedidos() {
         })),
       });
 
-      alert(`Pedido registrado.\nTotal: S/ ${total.toFixed(2)}`);
+      if (resPedido && resPedido.idPedido) {
+        try {
+          await crearVenta({
+            idPedido: resPedido.idPedido,
+            fechaVenta: new Date().toISOString().split('T')[0],
+            total: total,
+            metodoPago: metodoPago,
+            estadoPago: 'Pagado',
+          });
+        } catch (eVenta) {
+          console.warn('Registro de venta automático:', eVenta);
+        }
+      }
 
-      // Guardar movimiento en caja
+      alert(`✅ ¡Pedido registrado con éxito!\nTotal: S/ ${total.toFixed(2)}`);
+
       const movimientosCaja = JSON.parse(localStorage.getItem('movimientos_caja') || '[]');
       movimientosCaja.push({
         hora: new Date().toLocaleTimeString('es-PE'),
-        pedido: new Date().getTime(),
+        pedido: resPedido?.idPedido || new Date().getTime(),
         concepto: carrito.map(p => `${p.cantidad}x ${p.nombre}`).join(', '),
         metodo: metodoPago,
         monto: total
       });
       localStorage.setItem('movimientos_caja', JSON.stringify(movimientosCaja));
+      window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
 
       setCarrito([]);
-      setIdCliente('');
     } catch (err) {
       alert(`No se pudo registrar el pedido: ${err.message}`);
     } finally {
@@ -130,7 +206,7 @@ function Pedidos() {
   return (
     <div className="pedidos-page">
       <div className="pedidos-header">
-        <h1>🍕 Pedidos</h1>
+        <h1>Gestión de Pedidos</h1>
       </div>
 
       <div className="pedidos-tabs">
@@ -144,12 +220,12 @@ function Pedidos() {
           className={vista === 'activos' ? 'tab activo' : 'tab'}
           onClick={() => cambiarVista('activos')}
         >
-          Pedidos Activos
+          Pedidos Activos (En cocina y salón)
         </span>
       </div>
 
-      {cargando && <p>Cargando productos y clientes...</p>}
-      {error && <p style={{ color: '#c0392b' }}>{error}</p>}
+      {cargando && <p style={{ padding: '20px' }}>Cargando catálogo...</p>}
+      {error && <p style={{ color: '#c0392b', padding: '20px' }}>{error}</p>}
 
       {!cargando && !error && vista === 'nuevo' && (
         <div className="pedidos-grid">
@@ -167,17 +243,17 @@ function Pedidos() {
           </div>
 
           <div className="carrito-card">
-            <h3>Carrito</h3>
+            <h3>Detalle del Pedido</h3>
 
             {carrito.length === 0 ? (
-              <p className="carrito-vacio">Carrito vacío</p>
+              <p className="carrito-vacio">El pedido está vacío</p>
             ) : (
               <div className="carrito-lista">
                 {carrito.map(p => (
                   <div key={p.idProducto} className="carrito-item">
                     <span>{p.cantidad}x {p.nombre}</span>
                     <span>
-                      S/ {(p.precio * p.cantidad).toFixed(2)}
+                      S/ {(Number(p.precio) * p.cantidad).toFixed(2)}
                       <button className="quitar-btn" onClick={() => quitarProducto(p.idProducto)}>✕</button>
                     </span>
                   </div>
@@ -198,7 +274,7 @@ function Pedidos() {
                 </select>
               </div>
               <div className="form-field">
-                <label>Tipo</label>
+                <label>Tipo de Atención</label>
                 <select value={tipo} onChange={e => setTipo(e.target.value)}>
                   <option>Salón</option>
                   <option>Para llevar</option>
@@ -209,7 +285,7 @@ function Pedidos() {
 
             <div className="form-row">
               <div className="form-field">
-                <label>Método Pago</label>
+                <label>Medio de Pago</label>
                 <select value={metodoPago} onChange={e => setMetodoPago(e.target.value)}>
                   <option>Efectivo</option>
                   <option>Tarjeta</option>
@@ -217,7 +293,7 @@ function Pedidos() {
                 </select>
               </div>
               <div className="form-field">
-                <label>Comprobante</label>
+                <label>Tipo de Comprobante</label>
                 <select value={comprobante} onChange={e => setComprobante(e.target.value)}>
                   <option>Boleta</option>
                   <option>Factura</option>
@@ -226,10 +302,10 @@ function Pedidos() {
             </div>
 
             <button className="registrar-btn" onClick={registrarPedido} disabled={enviando}>
-              {enviando ? 'Registrando...' : '🍕 Registrar Pedido'}
+              {enviando ? 'Procesando...' : '🍕 Confirmar y Enviar Pedido'}
             </button>
             <p className="registrar-nota">
-              Al registrar: se crea el pedido con sus productos en el backend
+              ✓ El pedido se enviará al área de cocina y caja automáticamente.
             </p>
           </div>
         </div>
@@ -238,26 +314,48 @@ function Pedidos() {
       {!cargando && !error && vista === 'activos' && (
         <div className="menu-card">
           {pedidosActivos.length === 0 ? (
-            <p>No hay pedidos registrados.</p>
+            <p>No hay pedidos pendientes en este momento.</p>
           ) : (
             <table className="usuarios-table">
               <thead>
                 <tr>
-                  <th>FECHA</th>
+                  <th>PEDIDO</th>
+                  <th>CLIENTE / DESTINO</th>
                   <th>ESTADO</th>
-                  <th>PRODUCTOS</th>
+                  <th>DETALLE DE PRODUCTOS</th>
                   <th>TOTAL</th>
+                  <th>ACCIÓN</th>
                 </tr>
               </thead>
               <tbody>
                 {pedidosActivos.map(p => (
                   <tr key={p.idPedido}>
-                    <td>{new Date(p.fecha).toLocaleString()}</td>
-                    <td>{p.estado}</td>
                     <td>
-                      {(p.detalles || []).map(d => `${d.cantidad}x ${d.productoNombre}`).join(', ')}
+                      <b>{p.idPedido}</b>
+                      <div className="info-extra">{p.fecha ? new Date(p.fecha).toLocaleString('es-PE') : '-'}</div>
+                    </td>
+                    <td>
+                      {p.cliente || p.clienteNombre || 'Cliente'}
+                      <div className="info-extra">{p.telefono || ''} {p.direccion ? `· ${p.direccion}` : ''}</div>
+                    </td>
+                    <td>
+                      <span className={`estado-pill estado-${(p.estado || '').toLowerCase().replaceAll(' ', '-')}`}>
+                        {p.estado}
+                      </span>
+                    </td>
+                    <td>
+                      {(p.detalles || []).map(d => `${d.cantidad}x ${d.productoNombre || d.nombre || 'Item'}`).join(', ')}
                     </td>
                     <td>S/ {Number(p.total || 0).toFixed(2)}</td>
+                    <td>
+                      {p.estado !== 'Entregado' ? (
+                        <button className="accion-btn" onClick={() => avanzarEstado(p)}>
+                          Avanzar Estado
+                        </button>
+                      ) : (
+                        <span style={{ color: '#2e7d32', fontWeight: 'bold' }}>✓ Completado</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

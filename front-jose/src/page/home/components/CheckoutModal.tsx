@@ -3,13 +3,15 @@ import React, { useState } from "react";
 interface Props {
   abierto: boolean;
   cerrar: () => void;
-  confirmar: () => void;
+  carrito: any[];
+  confirmar: (datos: any) => void;
 }
 
 export default function CheckoutModal({
   abierto,
   cerrar,
   confirmar,
+  carrito,
 }: Props) {
 
   const [nombre, setNombre] = useState("");
@@ -17,6 +19,28 @@ export default function CheckoutModal({
   const [direccion, setDireccion] = useState("");
   const [tipoEntrega, setTipoEntrega] = useState("delivery");
   const [metodoPago, setMetodoPago] = useState("efectivo");
+  const [referencia, setReferencia] = useState("");
+  const [error, setError] = useState("");
+
+  const total = carrito.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
+
+  const enviar = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nombre.trim() || !/^\d{9}$/.test(telefono.trim())) {
+      setError("Ingresa tu nombre y un teléfono válido de 9 dígitos.");
+      return;
+    }
+    if (tipoEntrega === "delivery" && !direccion.trim()) {
+      setError("Ingresa la dirección para el delivery.");
+      return;
+    }
+    confirmar({
+      cliente: nombre.trim(), telefono: telefono.trim(),
+      direccion: tipoEntrega === "delivery" ? direccion.trim() : "Recojo en tienda",
+      tipoEntrega, metodoPago, referencia: referencia.trim(),
+    });
+    setError("");
+  };
 
   if (!abierto) return null;
 
@@ -24,7 +48,7 @@ export default function CheckoutModal({
 
     <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50">
 
-      <div className="bg-white rounded-2xl w-full max-w-2xl p-8">
+      <form onSubmit={enviar} className="bg-white rounded-2xl w-full max-w-2xl p-8 max-h-[92vh] overflow-y-auto">
 
         <div className="flex justify-between items-center mb-6">
 
@@ -54,6 +78,7 @@ export default function CheckoutModal({
           </label>
 
           <input
+            required
             type="text"
             value={nombre}
             onChange={(e)=>setNombre(e.target.value)}
@@ -73,7 +98,7 @@ export default function CheckoutModal({
           </label>
 
           <input
-            type="text"
+            required type="tel" inputMode="numeric" maxLength={9}
             value={telefono}
             onChange={(e)=>setTelefono(e.target.value)}
             className="w-full border rounded-lg p-3 mt-2"
@@ -92,12 +117,18 @@ export default function CheckoutModal({
           </label>
 
           <textarea
+            required={tipoEntrega === "delivery"}
             value={direccion}
             onChange={(e)=>setDireccion(e.target.value)}
             className="w-full border rounded-lg p-3 mt-2"
             rows={3}
           />
 
+        </div>
+
+        <div className="mb-4">
+          <label className="font-semibold">Referencia / indicaciones</label>
+          <input value={referencia} onChange={(e)=>setReferencia(e.target.value)} className="w-full border rounded-lg p-3 mt-2" placeholder="Ej. casa de puerta azul" />
         </div>
 
         {/* Tipo de entrega */}
@@ -176,17 +207,16 @@ export default function CheckoutModal({
           </button>
 
           <button
-            onClick={confirmar}
+            type="submit"
             className="bg-red-700 text-white px-8 py-3 rounded-lg hover:bg-red-800"
           >
-
-            Confirmar Pedido
+            Confirmar · S/ {total.toFixed(2)}
 
           </button>
 
         </div>
-
-      </div>
+        {error && <p className="text-red-700 text-sm mt-4 text-right">{error}</p>}
+      </form>
 
     </div>
 
