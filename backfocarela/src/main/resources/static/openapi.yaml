@@ -1,0 +1,1910 @@
+openapi: 3.0.3
+info:
+  title: Focarela Backend API
+  description: |
+    Especificacion de los endpoints REST del backend Focarela.
+    La mayoria de rutas requiere un JWT. Use el boton Authorize e introduzca el
+    token recibido en POST /usuario/login. Los permisos efectivos dependen del rol
+    del usuario autenticado.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Servidor local
+tags:
+  - name: Autenticacion y usuarios
+  - name: Productos y categorias
+  - name: Clientes
+  - name: Pedidos
+  - name: Ventas
+  - name: Comprobantes
+  - name: Caja
+  - name: Gastos
+  - name: Inventario
+  - name: Detalles de venta
+security:
+  - bearerAuth: []
+paths:
+  /usuario/login:
+    post:
+      tags: [Autenticacion y usuarios]
+      summary: Iniciar sesion y obtener un JWT
+      description: Valida correo, contrasena y estado activo del usuario. No requiere token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              correo: admin@focarela.com
+              password: cambiar-esta-contrasena
+      responses:
+        '200':
+          description: Resultado de autenticacion; el JWT se incluye cuando el inicio es correcto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+        '400':
+          description: Faltan credenciales requeridas.
+  /usuario/insertar:
+    post:
+      tags: [Autenticacion y usuarios]
+      summary: Registrar usuario
+      description: Requiere el rol ADMIN.
+      x-required-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioRequest'
+      responses:
+        '200':
+          description: Usuario registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /usuario/listar:
+    get:
+      tags: [Autenticacion y usuarios]
+      summary: Listar usuarios
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Usuarios registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /usuario/buscar/{idUsuario}:
+    get:
+      tags: [Autenticacion y usuarios]
+      summary: Consultar usuario por ID
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdUsuario'
+      responses:
+        '200':
+          description: Usuario encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /usuario/buscar:
+    get:
+      tags: [Autenticacion y usuarios]
+      summary: Buscar usuarios por nombre
+      x-required-roles: [ADMIN]
+      parameters:
+        - name: nombre
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Usuarios coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /usuario/actualizar/{idUsuario}:
+    put:
+      tags: [Autenticacion y usuarios]
+      summary: Actualizar usuario
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdUsuario'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioRequest'
+      responses:
+        '200':
+          description: Usuario actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /usuario/eliminar/{idUsuario}:
+    delete:
+      tags: [Autenticacion y usuarios]
+      summary: Eliminar usuario
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdUsuario'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+
+  /producto/insertar:
+    post:
+      tags: [Productos y categorias]
+      summary: Crear producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductoRequest'
+      responses:
+        '200':
+          description: Producto creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductoResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
+  /producto/listar:
+    get:
+      tags: [Productos y categorias]
+      summary: Listar productos
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      responses:
+        '200':
+          description: Productos registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductoResponse'
+  /producto/buscar/{idProducto}:
+    get:
+      tags: [Productos y categorias]
+      summary: Consultar producto por ID
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdProducto'
+      responses:
+        '200':
+          description: Producto encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductoResponse'
+  /producto/buscar:
+    get:
+      tags: [Productos y categorias]
+      summary: Buscar productos por nombre
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - name: nombre
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Productos coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductoResponse'
+  /producto/categoria/{idCategoria}:
+    get:
+      tags: [Productos y categorias]
+      summary: Listar productos por categoria
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoria'
+      responses:
+        '200':
+          description: Productos de la categoria.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductoResponse'
+  /producto/actualizar/{idProducto}:
+    put:
+      tags: [Productos y categorias]
+      summary: Actualizar producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdProducto'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductoRequest'
+      responses:
+        '200':
+          description: Producto actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductoResponse'
+  /producto/eliminar/{idProducto}:
+    delete:
+      tags: [Productos y categorias]
+      summary: Dar de baja un producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdProducto'
+      responses:
+        '200':
+          description: Resultado de la baja logica.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+
+  /categoria/listar:
+    get:
+      tags: [Productos y categorias]
+      summary: Listar categorias de producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      responses:
+        '200':
+          description: Categorias registradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoriaResponse'
+  /categoria/insertar:
+    post:
+      tags: [Productos y categorias]
+      summary: Crear categoria de producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaRequest'
+      responses:
+        '200':
+          description: Categoria creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriaResponse'
+  /categoria/actualizar/{idCategoria}:
+    put:
+      tags: [Productos y categorias]
+      summary: Actualizar categoria de producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoria'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaRequest'
+      responses:
+        '200':
+          description: Categoria actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriaResponse'
+  /categoria/eliminar/{idCategoria}:
+    delete:
+      tags: [Productos y categorias]
+      summary: Eliminar categoria de producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoria'
+      responses:
+        '204':
+          description: Categoria eliminada.
+
+  /cliente/insertar:
+    post:
+      tags: [Clientes]
+      summary: Crear cliente
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+      responses:
+        '200':
+          description: Cliente creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClienteResponse'
+  /cliente/listar:
+    get:
+      tags: [Clientes]
+      summary: Listar clientes
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      responses:
+        '200':
+          description: Clientes registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClienteResponse'
+  /cliente/buscar/{idCliente}:
+    get:
+      tags: [Clientes]
+      summary: Consultar cliente por ID
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCliente'
+      responses:
+        '200':
+          description: Cliente encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClienteResponse'
+  /cliente/buscar:
+    get:
+      tags: [Clientes]
+      summary: Buscar clientes por nombre
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - name: nombre
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Clientes coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClienteResponse'
+  /cliente/actualizar/{idCliente}:
+    put:
+      tags: [Clientes]
+      summary: Actualizar cliente
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCliente'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+      responses:
+        '200':
+          description: Cliente actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClienteResponse'
+  /cliente/eliminar/{idCliente}:
+    delete:
+      tags: [Clientes]
+      summary: Eliminar cliente
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdCliente'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /pedido/insertar:
+    post:
+      tags: [Pedidos]
+      summary: Crear pedido con sus productos
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PedidoRequest'
+      responses:
+        '200':
+          description: Pedido creado con total y detalles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+  /pedido/listar:
+    get:
+      tags: [Pedidos]
+      summary: Listar pedidos
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      responses:
+        '200':
+          description: Pedidos registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PedidoResponse'
+  /pedido/buscar/{idPedido}:
+    get:
+      tags: [Pedidos]
+      summary: Consultar pedido por ID
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      responses:
+        '200':
+          description: Pedido encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+  /pedido/{idPedido}/detalle:
+    get:
+      tags: [Pedidos]
+      summary: Listar detalles de un pedido
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      responses:
+        '200':
+          description: Detalles del pedido.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DetallePedido'
+  /pedido/actualizar/{idPedido}:
+    put:
+      tags: [Pedidos]
+      summary: Actualizar pedido
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PedidoRequest'
+      responses:
+        '200':
+          description: Pedido actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+  /pedido/eliminar/{idPedido}:
+    delete:
+      tags: [Pedidos]
+      summary: Eliminar pedido
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /venta/insertar:
+    post:
+      tags: [Ventas]
+      summary: Registrar venta
+      description: |
+        Cuando estadoPago sea PAGADO se emite un comprobante una sola vez.
+        tipoComprobante acepta TICKET, BOLETA o FACTURA. Si se omite, se usa BOLETA.
+        TICKET requiere dniCliente (8 digitos) y nombreCliente. FACTURA requiere
+        rucCliente (11 digitos) y razonSocialCliente.
+      x-required-roles: [ADMIN, CAJERO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VentaRequest'
+            example:
+              idPedido: 5a2bdc60-6828-42ed-b352-13b1d0f8a111
+              fechaVenta: '2026-11-27'
+              total: 45.5
+              metodoPago: Efectivo
+              estadoPago: PAGADO
+              tipoComprobante: TICKET
+              dniCliente: '12345678'
+              nombreCliente: Ana Perez
+      responses:
+        '200':
+          description: Venta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VentaResponse'
+        '400':
+          description: Datos del comprobante invalidos.
+  /venta/listar:
+    get:
+      tags: [Ventas]
+      summary: Listar ventas
+      x-required-roles: [ADMIN, CAJERO]
+      responses:
+        '200':
+          description: Ventas registradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VentaResponse'
+  /venta/buscar/{idVenta}:
+    get:
+      tags: [Ventas]
+      summary: Consultar venta por ID
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdVenta'
+      responses:
+        '200':
+          description: Venta encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VentaResponse'
+  /venta/buscar/estado:
+    get:
+      tags: [Ventas]
+      summary: Buscar ventas por estado de pago
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - name: estadoPago
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ventas encontradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VentaResponse'
+  /venta/buscar/metodo:
+    get:
+      tags: [Ventas]
+      summary: Buscar ventas por metodo de pago
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - name: metodoPago
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ventas encontradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VentaResponse'
+  /venta/buscar/fecha:
+    get:
+      tags: [Ventas]
+      summary: Buscar ventas por rango de fechas
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Ventas encontradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VentaResponse'
+  /venta/pedido/{idPedido}:
+    get:
+      tags: [Ventas]
+      summary: Buscar ventas de un pedido
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      responses:
+        '200':
+          description: Ventas del pedido.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VentaResponse'
+  /venta/actualizar/{idVenta}:
+    put:
+      tags: [Ventas]
+      summary: Actualizar venta
+      description: Las ventas con comprobante emitido no se pueden modificar.
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdVenta'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VentaRequest'
+      responses:
+        '200':
+          description: Venta actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VentaResponse'
+        '409':
+          description: Venta bloqueada porque ya tiene comprobante emitido.
+        '400':
+          description: Datos del comprobante invalidos.
+  /venta/eliminar/{idVenta}:
+    delete:
+      tags: [Ventas]
+      summary: Eliminar venta sin comprobante
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdVenta'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: La venta tiene comprobante emitido.
+
+  /comprobante/venta/{idVenta}:
+    get:
+      tags: [Comprobantes]
+      summary: Consultar comprobante de una venta
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdVenta'
+      responses:
+        '200':
+          description: Comprobante asociado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComprobanteResponse'
+        '404':
+          description: La venta no tiene comprobante.
+  /comprobante/{idComprobante}:
+    get:
+      tags: [Comprobantes]
+      summary: Consultar comprobante por ID
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdComprobante'
+      responses:
+        '200':
+          description: Comprobante encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComprobanteResponse'
+        '404':
+          description: Comprobante inexistente.
+  /comprobante/{idComprobante}/pdf:
+    get:
+      tags: [Comprobantes]
+      summary: Ver o descargar el PDF del comprobante
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdComprobante'
+        - name: descargar
+          in: query
+          required: false
+          description: true para descargar como archivo; false para vista previa en linea.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Archivo PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Comprobante inexistente.
+
+  /caja/insertar:
+    post:
+      tags: [Caja]
+      summary: Registrar caja
+      x-required-roles: [ADMIN, CAJERO]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CajaRequest'
+      responses:
+        '200':
+          description: Caja registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CajaResponse'
+  /caja/listar:
+    get:
+      tags: [Caja]
+      summary: Listar cajas
+      x-required-roles: [ADMIN, CAJERO]
+      responses:
+        '200':
+          description: Cajas registradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CajaResponse'
+  /caja/buscar/{idCaja}:
+    get:
+      tags: [Caja]
+      summary: Consultar caja por ID
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdCaja'
+      responses:
+        '200':
+          description: Caja encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CajaResponse'
+  /caja/usuario/{idUsuario}:
+    get:
+      tags: [Caja]
+      summary: Consultar cajas de un usuario
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdUsuario'
+      responses:
+        '200':
+          description: Cajas del usuario.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CajaResponse'
+  /caja/buscar/estado:
+    get:
+      tags: [Caja]
+      summary: Buscar cajas por estado
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - name: estado
+          in: query
+          required: true
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Cajas encontradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CajaResponse'
+  /caja/buscar/fecha:
+    get:
+      tags: [Caja]
+      summary: Buscar cajas por rango de fechas
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Cajas encontradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CajaResponse'
+  /caja/actualizar/{idCaja}:
+    put:
+      tags: [Caja]
+      summary: Actualizar caja
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdCaja'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CajaRequest'
+      responses:
+        '200':
+          description: Caja actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CajaResponse'
+  /caja/cerrar/{idCaja}:
+    put:
+      tags: [Caja]
+      summary: Cerrar caja
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdCaja'
+      responses:
+        '200':
+          description: Caja cerrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CajaResponse'
+  /caja/eliminar/{idCaja}:
+    delete:
+      tags: [Caja]
+      summary: Eliminar caja
+      x-required-roles: [ADMIN, CAJERO]
+      parameters:
+        - $ref: '#/components/parameters/IdCaja'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /gasto/insertar:
+    post:
+      tags: [Gastos]
+      summary: Registrar gasto
+      x-required-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GastoRequest'
+      responses:
+        '200':
+          description: Gasto registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GastoResponse'
+  /gasto/listar:
+    get:
+      tags: [Gastos]
+      summary: Listar gastos
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Gastos registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GastoResponse'
+  /gasto/buscar/{idGasto}:
+    get:
+      tags: [Gastos]
+      summary: Consultar gasto por ID
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdGasto'
+      responses:
+        '200':
+          description: Gasto encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GastoResponse'
+  /gasto/buscar:
+    get:
+      tags: [Gastos]
+      summary: Buscar gastos por descripcion
+      x-required-roles: [ADMIN]
+      parameters:
+        - name: descripcion
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Gastos coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GastoResponse'
+  /gasto/categoria/{idCategoriaGasto}:
+    get:
+      tags: [Gastos]
+      summary: Buscar gastos por categoria
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoriaGasto'
+      responses:
+        '200':
+          description: Gastos de la categoria.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GastoResponse'
+  /gasto/buscar/fecha:
+    get:
+      tags: [Gastos]
+      summary: Buscar gastos por rango de fechas
+      x-required-roles: [ADMIN]
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Gastos encontrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GastoResponse'
+  /gasto/actualizar/{idGasto}:
+    put:
+      tags: [Gastos]
+      summary: Actualizar gasto
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdGasto'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GastoRequest'
+      responses:
+        '200':
+          description: Gasto actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GastoResponse'
+  /gasto/eliminar/{idGasto}:
+    delete:
+      tags: [Gastos]
+      summary: Eliminar gasto
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdGasto'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /categoria-gasto/insertar:
+    post:
+      tags: [Gastos]
+      summary: Crear categoria de gasto
+      x-required-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaGastoRequest'
+      responses:
+        '200':
+          description: Categoria creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriaGastoResponse'
+  /categoria-gasto/listar:
+    get:
+      tags: [Gastos]
+      summary: Listar categorias de gasto
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Categorias registradas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoriaGastoResponse'
+  /categoria-gasto/buscar/{idCategoriaGasto}:
+    get:
+      tags: [Gastos]
+      summary: Consultar categoria de gasto por ID
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoriaGasto'
+      responses:
+        '200':
+          description: Categoria encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriaGastoResponse'
+  /categoria-gasto/buscar:
+    get:
+      tags: [Gastos]
+      summary: Buscar categorias de gasto por nombre
+      x-required-roles: [ADMIN]
+      parameters:
+        - name: nombre
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Categorias coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoriaGastoResponse'
+  /categoria-gasto/actualizar/{idCategoriaGasto}:
+    put:
+      tags: [Gastos]
+      summary: Actualizar categoria de gasto
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoriaGasto'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoriaGastoRequest'
+      responses:
+        '200':
+          description: Categoria actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriaGastoResponse'
+  /categoria-gasto/eliminar/{idCategoriaGasto}:
+    delete:
+      tags: [Gastos]
+      summary: Eliminar categoria de gasto
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdCategoriaGasto'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /inventario/insertar:
+    post:
+      tags: [Inventario]
+      summary: Registrar insumo
+      x-required-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventarioRequest'
+      responses:
+        '200':
+          description: Insumo registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventarioResponse'
+  /inventario/listar:
+    get:
+      tags: [Inventario]
+      summary: Listar insumos
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Insumos registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventarioResponse'
+  /inventario/buscar/{idInventario}:
+    get:
+      tags: [Inventario]
+      summary: Consultar insumo por ID
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdInventario'
+      responses:
+        '200':
+          description: Insumo encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventarioResponse'
+  /inventario/actualizar/{idInventario}:
+    put:
+      tags: [Inventario]
+      summary: Actualizar insumo
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdInventario'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventarioRequest'
+      responses:
+        '200':
+          description: Insumo actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventarioResponse'
+  /inventario/eliminar/{idInventario}:
+    delete:
+      tags: [Inventario]
+      summary: Eliminar insumo
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IdInventario'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /detalle-venta/insertar:
+    post:
+      tags: [Detalles de venta]
+      summary: Crear detalle de venta
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetalleVentaRequest'
+      responses:
+        '200':
+          description: Detalle creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/listar:
+    get:
+      tags: [Detalles de venta]
+      summary: Listar detalles de venta
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      responses:
+        '200':
+          description: Detalles registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/buscar/{idDetalleVenta}:
+    get:
+      tags: [Detalles de venta]
+      summary: Consultar detalle por ID
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdDetalleVenta'
+      responses:
+        '200':
+          description: Detalle encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/venta/{idVenta}:
+    get:
+      tags: [Detalles de venta]
+      summary: Listar detalles de una venta
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdVenta'
+      responses:
+        '200':
+          description: Detalles de venta.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/producto/{idProducto}:
+    get:
+      tags: [Detalles de venta]
+      summary: Listar detalles por producto
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdProducto'
+      responses:
+        '200':
+          description: Detalles coincidentes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/actualizar/{idDetalleVenta}:
+    put:
+      tags: [Detalles de venta]
+      summary: Actualizar detalle de venta
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdDetalleVenta'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetalleVentaRequest'
+      responses:
+        '200':
+          description: Detalle actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleVentaResponse'
+  /detalle-venta/eliminar/{idDetalleVenta}:
+    delete:
+      tags: [Detalles de venta]
+      summary: Eliminar detalle de venta
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdDetalleVenta'
+      responses:
+        '200':
+          description: Mensaje de confirmacion.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Pegue el token devuelto por POST /usuario/login.
+  parameters:
+    IdUsuario:
+      name: idUsuario
+      in: path
+      required: true
+      schema:
+        type: string
+    IdProducto:
+      name: idProducto
+      in: path
+      required: true
+      schema:
+        type: string
+    IdCategoria:
+      name: idCategoria
+      in: path
+      required: true
+      schema:
+        type: string
+    IdCliente:
+      name: idCliente
+      in: path
+      required: true
+      schema:
+        type: string
+    IdPedido:
+      name: idPedido
+      in: path
+      required: true
+      schema:
+        type: string
+    IdVenta:
+      name: idVenta
+      in: path
+      required: true
+      schema:
+        type: string
+    IdComprobante:
+      name: idComprobante
+      in: path
+      required: true
+      schema:
+        type: string
+    IdCaja:
+      name: idCaja
+      in: path
+      required: true
+      schema:
+        type: string
+    IdGasto:
+      name: idGasto
+      in: path
+      required: true
+      schema:
+        type: string
+    IdCategoriaGasto:
+      name: idCategoriaGasto
+      in: path
+      required: true
+      schema:
+        type: string
+    IdInventario:
+      name: idInventario
+      in: path
+      required: true
+      schema:
+        type: string
+    IdDetalleVenta:
+      name: idDetalleVenta
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    GenericResponse:
+      type: object
+      properties:
+        type:
+          type: string
+          example: success
+        listMessage:
+          type: array
+          items:
+            type: string
+    LoginRequest:
+      type: object
+      required: [correo, password]
+      properties:
+        correo:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    UsuarioRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        apellido:
+          type: string
+        correo:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        rol:
+          type: string
+          example: CAJERO
+        estado:
+          type: boolean
+    UsuarioResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idUsuario:
+              type: string
+            nombre:
+              type: string
+            apellido:
+              type: string
+            correo:
+              type: string
+            rol:
+              type: string
+            estado:
+              type: boolean
+            token:
+              type: string
+              description: JWT presente en inicio de sesion exitoso.
+            tokenType:
+              type: string
+              example: Bearer
+            expiresAt:
+              type: string
+              format: date-time
+    ProductoRequest:
+      type: object
+      properties:
+        idCategoria:
+          type: string
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        precio:
+          type: number
+        imagen:
+          type: string
+        estado:
+          type: boolean
+    ProductoResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idProducto:
+              type: string
+            idCategoria:
+              type: string
+            categoriaNombre:
+              type: string
+            nombre:
+              type: string
+            descripcion:
+              type: string
+            precio:
+              type: number
+            imagen:
+              type: string
+            estado:
+              type: boolean
+    CategoriaRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        descripcion:
+          type: string
+    CategoriaResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idCategoria:
+              type: string
+            nombre:
+              type: string
+            descripcion:
+              type: string
+    ClienteRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        telefono:
+          type: string
+        correo:
+          type: string
+          format: email
+        direccion:
+          type: string
+    ClienteResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idCliente:
+              type: string
+            nombre:
+              type: string
+            telefono:
+              type: string
+            correo:
+              type: string
+            direccion:
+              type: string
+    PedidoDetailRequest:
+      type: object
+      required: [idProducto, cantidad]
+      properties:
+        idProducto:
+          type: string
+        cantidad:
+          type: integer
+    PedidoRequest:
+      type: object
+      properties:
+        idCliente:
+          type: string
+        idUsuario:
+          type: string
+        estado:
+          type: string
+        detalles:
+          type: array
+          items:
+            $ref: '#/components/schemas/PedidoDetailRequest'
+    DetallePedido:
+      type: object
+      properties:
+        idDetalle:
+          type: string
+        idProducto:
+          type: string
+        productoNombre:
+          type: string
+        precioUnitario:
+          type: number
+        cantidad:
+          type: integer
+        subtotal:
+          type: number
+    PedidoResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idPedido:
+              type: string
+            idCliente:
+              type: string
+            idUsuario:
+              type: string
+            fecha:
+              type: string
+              format: date-time
+            estado:
+              type: string
+            detalles:
+              type: array
+              items:
+                $ref: '#/components/schemas/DetallePedido'
+            total:
+              type: number
+    VentaRequest:
+      type: object
+      properties:
+        idPedido:
+          type: string
+        fechaVenta:
+          type: string
+          format: date
+        total:
+          type: number
+          format: double
+        metodoPago:
+          type: string
+        estadoPago:
+          type: string
+          example: PAGADO
+        tipoComprobante:
+          type: string
+          enum: [TICKET, BOLETA, FACTURA]
+          description: Si se omite, se genera BOLETA por compatibilidad.
+        dniCliente:
+          type: string
+          pattern: '^[0-9]{8}$'
+        nombreCliente:
+          type: string
+        rucCliente:
+          type: string
+          pattern: '^[0-9]{11}$'
+        razonSocialCliente:
+          type: string
+      description: Para TICKET se requieren DNI y nombre; para FACTURA RUC y razon social.
+    VentaResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idVenta:
+              type: string
+            idPedido:
+              type: string
+            fechaVenta:
+              type: string
+              format: date
+            total:
+              type: number
+              format: double
+            metodoPago:
+              type: string
+            estadoPago:
+              type: string
+    ComprobanteResponse:
+      type: object
+      properties:
+        idComprobante:
+          type: string
+        numeroComprobante:
+          type: string
+        tipoComprobante:
+          type: string
+        idVenta:
+          type: string
+        nombreCliente:
+          type: string
+        tipoDocumento:
+          type: string
+        numeroDocumento:
+          type: string
+        fechaEmision:
+          type: string
+          format: date-time
+        total:
+          type: number
+          format: double
+        urlPdf:
+          type: string
+    CajaRequest:
+      type: object
+      properties:
+        idUsuario:
+          type: string
+        fecha:
+          type: string
+          format: date
+        totalIngresos:
+          type: number
+          format: double
+        totalEgresos:
+          type: number
+          format: double
+        saldoFinal:
+          type: number
+          format: double
+        estado:
+          type: boolean
+    CajaResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idCaja:
+              type: string
+            idUsuario:
+              type: string
+            usuarioNombre:
+              type: string
+            fecha:
+              type: string
+              format: date
+            totalIngresos:
+              type: number
+            totalEgresos:
+              type: number
+            saldoFinal:
+              type: number
+            estado:
+              type: boolean
+    GastoRequest:
+      type: object
+      properties:
+        idCategoriaGasto:
+          type: string
+        monto:
+          type: number
+          format: double
+        fecha:
+          type: string
+          format: date
+        descripcion:
+          type: string
+    GastoResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idGasto:
+              type: string
+            idCategoriaGasto:
+              type: string
+            categoriaNombre:
+              type: string
+            monto:
+              type: number
+            fecha:
+              type: string
+              format: date
+            descripcion:
+              type: string
+    CategoriaGastoRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        descripcion:
+          type: string
+    CategoriaGastoResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idCategoriaGasto:
+              type: string
+            nombre:
+              type: string
+            descripcion:
+              type: string
+    InventarioRequest:
+      type: object
+      properties:
+        nombreInsumo:
+          type: string
+        cantidad:
+          type: number
+        unidadMedida:
+          type: string
+        stockMinimo:
+          type: number
+    InventarioResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idInventario:
+              type: string
+            nombreInsumo:
+              type: string
+            cantidad:
+              type: number
+            unidadMedida:
+              type: string
+            stockMinimo:
+              type: number
+    DetalleVentaRequest:
+      type: object
+      properties:
+        idVenta:
+          type: string
+        idProducto:
+          type: string
+        cantidad:
+          type: integer
+        precioUnitario:
+          type: number
+          format: double
+        subtotal:
+          type: number
+          format: double
+    DetalleVentaResponse:
+      allOf:
+        - $ref: '#/components/schemas/GenericResponse'
+        - type: object
+          properties:
+            idDetalleVenta:
+              type: string
+            idVenta:
+              type: string
+            idProducto:
+              type: string
+            productoNombre:
+              type: string
+            cantidad:
+              type: integer
+            precioUnitario:
+              type: number
+              format: double
+            subtotal:
+              type: number
+              format: double

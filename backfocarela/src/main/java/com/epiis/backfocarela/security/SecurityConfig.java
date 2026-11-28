@@ -43,6 +43,9 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**",
+                                "/v3/api-docs/**", "/openapi.yaml")
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST, "/usuario/login").permitAll()
                         .requestMatchers("/usuario/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/venta/eliminar/**").hasRole("ADMIN")
