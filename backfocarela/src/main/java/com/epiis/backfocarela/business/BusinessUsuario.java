@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
 import com.epiis.backfocarela.dto.request.RequestLogin;
@@ -13,19 +16,26 @@ import com.epiis.backfocarela.dto.response.ResponseUsuario;
 import com.epiis.backfocarela.message.GenericResponse;
 import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.repository.UsuarioRepo;
+import com.epiis.backfocarela.security.JwtService;
 import com.epiis.backfocarela.security.PasswordEncryptor;
 
 @Service
 public class BusinessUsuario {
     private final UsuarioRepo usuarioRepo;
     private final PasswordEncryptor passwordEncryptor;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
 
     public BusinessUsuario(
             UsuarioRepo usuarioRepo,
-            PasswordEncryptor passwordEncryptor) {
+            PasswordEncryptor passwordEncryptor,
+            AuthenticationManager authenticationManager,
+            JwtService jwtService) {
 
         this.usuarioRepo = usuarioRepo;
         this.passwordEncryptor = passwordEncryptor;
+        this.authenticationManager = authenticationManager;
+        this.jwtService = jwtService;
     }
 
     public ResponseUsuario mapUsuario(Usuario usuario) {
@@ -131,23 +141,30 @@ public class BusinessUsuario {
 
     // LOGIN
     public ResponseUsuario login(RequestLogin request) {
-        ResponseUsuario response = new ResponseUsuario();
-
-        Usuario usuario = usuarioRepo.findByCorreo(request.getCorreo()).orElse(null);
-
-        if (usuario == null || !passwordEncryptor.matches(request.getPassword(), usuario.getPassword())) {
+        try {
+            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
+                    request.getCorreo(), request.getPassword()));
+        } catch (AuthenticationException exception) {
+            ResponseUsuario response = new ResponseUsuario();
             response.error();
             response.addMessage("Correo o contraseña incorrectos");
             return response;
         }
 
-        if (Boolean.FALSE.equals(usuario.getEstado())) {
+        Usuario usuario = usuarioRepo.findByCorreo(request.getCorreo()).orElse(null);
+        if (usuario == null || !Boolean.TRUE.equals(usuario.getEstado())) {
+            ResponseUsuario response = new ResponseUsuario();
             response.error();
-            response.addMessage("El usuario está inactivo");
+            response.addMessage("Correo o contraseña incorrectos");
             return response;
         }
 
         ResponseUsuario data = mapUsuario(usuario);
+        JwtService.IssuedToken issuedToken = jwtService.issue(
+                usuario.getIdUsuario(), usuario.getCorreo(), usuario.getRol());
+        data.setToken(issuedToken.value());
+        data.setTokenType("Bearer");
+        data.setExpiresAt(issuedToken.expiresAt());
         data.success();
         data.addMessage("Inicio de sesión correcto.");
         return data;

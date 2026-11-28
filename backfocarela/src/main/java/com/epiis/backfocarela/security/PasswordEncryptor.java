@@ -1,6 +1,5 @@
 package com.epiis.backfocarela.security;
 
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -8,8 +7,8 @@ import org.springframework.stereotype.Component;
 public class PasswordEncryptor {
     private final PasswordEncoder passwordEncoder;
 
-    public PasswordEncryptor() {
-        this.passwordEncoder = new BCryptPasswordEncoder();
+    public PasswordEncryptor(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
     }
 
     public String encrypt(String password) {

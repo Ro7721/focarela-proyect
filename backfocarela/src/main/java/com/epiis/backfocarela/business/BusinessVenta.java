@@ -6,22 +6,34 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.epiis.backfocarela.dto.request.RequestVenta;
 import com.epiis.backfocarela.dto.response.ResponseVenta;
 import com.epiis.backfocarela.model.Pedido;
 import com.epiis.backfocarela.model.Venta;
 import com.epiis.backfocarela.repository.PedidoRepo;
+import com.epiis.backfocarela.repository.ComprobantePagoRepo;
 import com.epiis.backfocarela.repository.VentaRepo;
 
 @Service
 public class BusinessVenta {
     private final VentaRepo ventaRepo;
     private final PedidoRepo pedidoRepo;
+    private final BusinessComprobantePago businessComprobantePago;
+    private final ComprobantePagoRepo comprobantePagoRepo;
 
-    public BusinessVenta(VentaRepo ventaRepo, PedidoRepo pedidoRepo) {
+    public BusinessVenta(
+            VentaRepo ventaRepo,
+            PedidoRepo pedidoRepo,
+            BusinessComprobantePago businessComprobantePago,
+            ComprobantePagoRepo comprobantePagoRepo) {
         this.ventaRepo = ventaRepo;
         this.pedidoRepo = pedidoRepo;
+        this.businessComprobantePago = businessComprobantePago;
+        this.comprobantePagoRepo = comprobantePagoRepo;
     }
 
     private ResponseVenta mapVenta(Venta venta) {
@@ -37,6 +49,7 @@ public class BusinessVenta {
     }
 
     // INSERTAR
+    @Transactional
     public ResponseVenta insert(RequestVenta request) {
         Pedido pedido = pedidoRepo.findById(request.getIdPedido()).orElse(null);
         if (pedido == null) {
@@ -55,6 +68,7 @@ public class BusinessVenta {
         venta.setEstadoPago(request.getEstadoPago());
 
         ventaRepo.save(venta);
+        businessComprobantePago.emitirSiPagada(venta, request);
 
         ResponseVenta response = mapVenta(venta);
         response.addMessage("Venta registrada correctamente.");
@@ -114,6 +128,7 @@ public class BusinessVenta {
     }
 
     // ACTUALIZAR
+    @Transactional
     public ResponseVenta update(String id, RequestVenta request) {
         Venta venta = ventaRepo.findById(id).orElse(null);
         if (venta == null) {
@@ -121,6 +136,11 @@ public class BusinessVenta {
             response.error();
             response.addMessage("La venta no existe.");
             return response;
+        }
+
+        if (comprobantePagoRepo.findByVenta_IdVenta(id).isPresent()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "No se puede modificar una venta con comprobante emitido.");
         }
 
         Pedido pedido = pedidoRepo.findById(request.getIdPedido()).orElse(null);
@@ -138,6 +158,7 @@ public class BusinessVenta {
         venta.setEstadoPago(request.getEstadoPago());
 
         ventaRepo.save(venta);
+        businessComprobantePago.emitirSiPagada(venta, request);
 
         ResponseVenta response = mapVenta(venta);
         response.addMessage("Venta actualizada correctamente.");
@@ -146,6 +167,10 @@ public class BusinessVenta {
 
     // ELIMINAR
     public void delete(String id) {
+        if (comprobantePagoRepo.findByVenta_IdVenta(id).isPresent()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "No se puede eliminar una venta con comprobante emitido.");
+        }
         Venta venta = ventaRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Venta no encontrada."));
         ventaRepo.delete(venta);

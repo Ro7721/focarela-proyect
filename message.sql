@@ -246,3 +246,25 @@ CREATE TABLE Reporte (
         ON UPDATE CASCADE
         ON DELETE CASCADE
 );
+
+-- ===========================
+-- COMPROBANTE DE PAGO
+-- Ejecutar tambien en bases de datos existentes antes de desplegar el backend.
+-- ===========================
+
+CREATE TABLE comprobante_pago (
+    idComprobante CHAR(36) PRIMARY KEY,
+    numeroComprobante VARCHAR(60) NOT NULL UNIQUE,
+    tipoComprobante VARCHAR(20) NOT NULL,
+    idVenta CHAR(36) NOT NULL UNIQUE,
+    nombreCliente VARCHAR(150) NOT NULL,
+    tipoDocumento VARCHAR(20) NOT NULL,
+    numeroDocumento VARCHAR(20) NOT NULL,
+    fechaEmision DATETIME NOT NULL,
+
+    CONSTRAINT fk_comprobante_venta
+        FOREIGN KEY (idVenta)
+        REFERENCES Venta(idVenta)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+);

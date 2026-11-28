@@ -1,0 +1,97 @@
+IMPLEMENTACION BACKEND - REQUERIMIENTOS AGREGADOS
+==================================================
+
+Alcance
+-------
+Los cambios se aplicaron solo al backend Spring Boot. Se mantuvieron las capas:
+
+- Controller: recibe las solicitudes HTTP y devuelve respuestas/archivos.
+- Business: autentica, aplica reglas de roles y coordina ventas y comprobantes.
+- Model y Repository: representan y persisten usuarios, ventas y comprobantes.
+- Security: verifica contrasenas, emite JWT y protege solicitudes.
+- PDF generator: convierte el comprobante y los detalles del pedido en PDF.
+
+RF01 - Acceso por roles
+-----------------------
+La API exige un JWT valido, excepto POST /usuario/login y las solicitudes OPTIONS.
+Los permisos principales son:
+
+- ADMIN: administracion de usuarios, gastos, categorias de gasto e inventario.
+- ADMIN y CAJERO: ventas, comprobantes y caja.
+- ADMIN, CAJERO y COCINA: pedidos, productos, categorias, clientes y detalles.
+- Solo ADMIN puede eliminar ventas.
+
+El rol se consulta nuevamente desde la base de datos en cada solicitud autenticada.
+Por ello, desactivar una cuenta o cambiar su rol invalida inmediatamente sus permisos.
+Los valores ADMINISTRADOR y ADMIN se interpretan como el rol ADMIN.
+
+RF05 - Autenticacion JWT
+------------------------
+POST /usuario/login valida el correo, la contrasena BCrypt y el estado activo.
+Cuando el acceso es correcto responde con los datos del usuario y:
+
+- token: JWT firmado con HMAC-SHA256.
+- tokenType: Bearer.
+- expiresAt: vencimiento del token.
+
+La duracion predeterminada es 15 minutos. El cliente debe enviar el token en cada
+solicitud protegida usando la cabecera:
+
+Authorization: Bearer <token>
+
+Configuracion obligatoria del servidor:
+
+- Definir FOCARELA_JWT_SECRET como un valor aleatorio de al menos 32 bytes.
+- No guardar el secreto en el repositorio ni compartirlo con el cliente.
+- La aplicacion no incluye un secreto por defecto; el inicio de sesion no puede
+  emitir tokens hasta configurar esta variable.
+- Debe existir previamente al menos un usuario activo con rol ADMINISTRADOR/ADMIN;
+  el alta de usuarios queda protegida para evitar autoasignacion publica de roles.
+
+RF02/RF03 - Emision y datos del comprobante
+-------------------------------------------
+Al insertar o actualizar una venta a estado de pago PAGADO, se crea un comprobante
+persistente asociado a esa venta, una sola vez. Las opciones admitidas son:
+
+- TICKET: requiere nombreCliente y dniCliente de exactamente 8 digitos.
+- BOLETA: acepta nombre/DNI opcionales; usa el cliente del pedido si no se envian.
+- FACTURA: requiere razonSocialCliente y rucCliente de exactamente 11 digitos.
+
+Los nombres se normalizan (por ejemplo, "Boleta de Venta" y "Factura Electronica").
+Para solicitudes antiguas que no envian tipoComprobante se usa BOLETA y se toma el
+nombre del cliente del pedido, conservando el flujo de ventas que ya existia.
+Los comprobantes ya emitidos son inmutables: la venta no se puede actualizar ni
+eliminar para evitar que el monto o el historial dejen de coincidir.
+
+Los campos nuevos se envian en el JSON de venta:
+
+tipoComprobante, dniCliente, nombreCliente, rucCliente, razonSocialCliente
+
+RF04 - Consulta, vista previa y PDF
+-----------------------------------
+Rutas protegidas para ADMIN y CAJERO:
+
+- GET /comprobante/venta/{idVenta}: consulta el comprobante de una venta.
+- GET /comprobante/{idComprobante}: consulta por identificador.
+- GET /comprobante/{idComprobante}/pdf: entrega PDF para vista previa en linea.
+- GET /comprobante/{idComprobante}/pdf?descargar=true: fuerza la descarga.
+
+El PDF incluye numero/tipo, fecha, venta, datos del cliente, metodo de pago,
+detalle del pedido y total. La impresion fisica se realiza desde el lector/cliente
+que abre el PDF; un servidor no puede seleccionar la impresora local del usuario.
+
+Base de datos
+-------------
+JPA esta configurado con ddl-auto=none. Antes de ejecutar la nueva version, crear
+la tabla comprobante_pago en la base de datos existente ejecutando la seccion
+"COMPROBANTE DE PAGO" agregada al final de message.sql. Esa tabla conserva la
+unicidad de comprobante por venta y evita eliminar comprobantes emitidos junto con
+la venta.
+
+Limitaciones de cumplimiento fiscal
+-----------------------------------
+El sistema genera un registro interno y su representacion PDF. No firma, transmite
+ni obtiene autorizacion de SUNAT; emitir una factura electronica fiscal real exige
+integrar un proveedor/OSE o los servicios SUNAT con certificados y credenciales.
+La visualizacion/descarga en PDF queda disponible desde el backend; el cliente debe
+enviar el JWT y abrir o imprimir el PDF.

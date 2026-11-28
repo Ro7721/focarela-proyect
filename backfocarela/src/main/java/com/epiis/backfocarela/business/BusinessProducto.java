@@ -135,4 +135,6 @@ public class BusinessProducto {
 
         return response;
     }
+    // Recordatorio que tenemos que hacer pruebas unitarias
+    // FR17: Eliminación (baja lógica) de productos del catálogo
 }
