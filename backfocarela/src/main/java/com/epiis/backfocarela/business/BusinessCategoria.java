@@ -10,20 +10,20 @@ import com.epiis.backfocarela.dto.request.RequestCategoria;
 import com.epiis.backfocarela.dto.response.ResponseCategoria;
 import com.epiis.backfocarela.message.GenericResponse;
 import com.epiis.backfocarela.model.Categoria;
-import com.epiis.backfocarela.repository.CategoriapRepo;
+import com.epiis.backfocarela.repository.CategoriaRepo;
 
 @Service
 public class BusinessCategoria {
 
-    private final CategoriapRepo categoriapRepo;
+    private final CategoriaRepo categoriaRepo;
 
-    public BusinessCategoria(CategoriapRepo categoriapRepo) {
-        this.categoriapRepo = categoriapRepo;
+    public BusinessCategoria(CategoriaRepo categoriaRepo) {
+        this.categoriaRepo = categoriaRepo;
     }
 
     public List<ResponseCategoria> getAll() {
 
-        return categoriapRepo.findAll()
+        return categoriaRepo.findAll()
                 .stream()
                 .map(this::mapCategoria)
                 .collect(Collectors.toList());
@@ -42,7 +42,7 @@ public class BusinessCategoria {
 
     public ResponseCategoria insert(RequestCategoria request) {
         GenericResponse response = new GenericResponse();
-        if (categoriapRepo.existsByNombre(request.getNombre())) {
+        if (categoriaRepo.existsByNombre(request.getNombre())) {
             response.warning();
             response.addMessage("La categoria ya existe");
             return null;
@@ -53,7 +53,7 @@ public class BusinessCategoria {
         categoria.setNombre(request.getNombre());
         categoria.setDescripcion(request.getDescripcion());
 
-        categoriapRepo.save(categoria);
+        categoriaRepo.save(categoria);
         response.success();
         response.addMessage("Categoria registrada correctamente.");
         return mapCategoria(categoria);
@@ -61,7 +61,7 @@ public class BusinessCategoria {
 
     public ResponseCategoria update(String id, RequestCategoria request) {
         GenericResponse response = new GenericResponse();
-        Categoria categoria = categoriapRepo.findById(id).get();
+        Categoria categoria = categoriaRepo.findById(id).get();
         if (categoria == null) {
             response.error();
             response.addMessage("La categoria no existe");
@@ -69,7 +69,7 @@ public class BusinessCategoria {
         }
         categoria.setNombre(request.getNombre());
         categoria.setDescripcion(request.getDescripcion());
-        categoriapRepo.save(categoria);
+        categoriaRepo.save(categoria);
         response.success();
         response.addMessage("Categoria actualizada correctamente.");
         return mapCategoria(categoria);
@@ -77,13 +77,13 @@ public class BusinessCategoria {
 
     public boolean delete(String id) {
         GenericResponse response = new GenericResponse();
-        Categoria categoria = categoriapRepo.findById(id).get();
+        Categoria categoria = categoriaRepo.findById(id).get();
         if (categoria == null) {
             response.error();
             response.addMessage("La categoria no existe");
             return false;
         }
-        categoriapRepo.delete(categoria);
+        categoriaRepo.delete(categoria);
         response.success();
         response.addMessage("Categoria eliminada correctamente.");
         return true;
