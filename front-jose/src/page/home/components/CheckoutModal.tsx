@@ -17,29 +17,32 @@ export default function CheckoutModal({
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
-  const [tipoEntrega, setTipoEntrega] = useState("delivery");
-  const [metodoPago, setMetodoPago] = useState("efectivo");
-  const [referencia, setReferencia] = useState("");
+  const [correo, setCorreo] = useState("");
   const [error, setError] = useState("");
+  const [enviando, setEnviando] = useState(false);
 
   const total = carrito.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
 
-  const enviar = (e: React.FormEvent) => {
+  const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim() || !/^\d{9}$/.test(telefono.trim())) {
       setError("Ingresa tu nombre y un teléfono válido de 9 dígitos.");
       return;
     }
-    if (tipoEntrega === "delivery" && !direccion.trim()) {
-      setError("Ingresa la dirección para el delivery.");
+    if (!direccion.trim()) {
+      setError("Ingresa la dirección del cliente.");
       return;
     }
-    confirmar({
-      cliente: nombre.trim(), telefono: telefono.trim(),
-      direccion: tipoEntrega === "delivery" ? direccion.trim() : "Recojo en tienda",
-      tipoEntrega, metodoPago, referencia: referencia.trim(),
-    });
-    setError("");
+    if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) { setError("Ingresa un correo válido."); return; }
+    setEnviando(true);
+    try {
+      await confirmar({
+        cliente: nombre.trim(), telefono: telefono.trim(), correo: correo.trim(), direccion: direccion.trim(),
+      });
+      setError("");
+    } catch (e: any) {
+      setError(e?.message || "No se pudo registrar el pedido. Inténtalo nuevamente.");
+    } finally { setEnviando(false); }
   };
 
   if (!abierto) return null;
@@ -59,6 +62,7 @@ export default function CheckoutModal({
           </h2>
 
           <button
+            type="button"
             onClick={cerrar}
             className="text-3xl"
           >
@@ -106,18 +110,10 @@ export default function CheckoutModal({
 
         </div>
 
-        {/* Dirección */}
-
         <div className="mb-4">
-
-          <label className="font-semibold">
-
-            Dirección
-
-          </label>
-
+          <label className="font-semibold">Dirección del cliente</label>
           <textarea
-            required={tipoEntrega === "delivery"}
+            required
             value={direccion}
             onChange={(e)=>setDireccion(e.target.value)}
             className="w-full border rounded-lg p-3 mt-2"
@@ -127,77 +123,14 @@ export default function CheckoutModal({
         </div>
 
         <div className="mb-4">
-          <label className="font-semibold">Referencia / indicaciones</label>
-          <input value={referencia} onChange={(e)=>setReferencia(e.target.value)} className="w-full border rounded-lg p-3 mt-2" placeholder="Ej. casa de puerta azul" />
-        </div>
-
-        {/* Tipo de entrega */}
-
-        <div className="mb-4">
-
-          <label className="font-semibold">
-
-            Tipo de entrega
-
-          </label>
-
-          <select
-            value={tipoEntrega}
-            onChange={(e)=>setTipoEntrega(e.target.value)}
-            className="w-full border rounded-lg p-3 mt-2"
-          >
-
-            <option value="delivery">
-              Delivery
-            </option>
-
-            <option value="tienda">
-              Recojo en tienda
-            </option>
-
-          </select>
-
-        </div>
-
-        {/* Método de pago */}
-
-        <div className="mb-6">
-
-          <label className="font-semibold">
-
-            Método de pago
-
-          </label>
-
-          <select
-            value={metodoPago}
-            onChange={(e)=>setMetodoPago(e.target.value)}
-            className="w-full border rounded-lg p-3 mt-2"
-          >
-
-            <option value="efectivo">
-              Efectivo
-            </option>
-
-            <option value="yape">
-              Yape
-            </option>
-
-            <option value="plin">
-              Plin
-            </option>
-
-            <option value="tarjeta">
-              Tarjeta
-            </option>
-
-          </select>
-
+          <label className="font-semibold">Correo electrónico (opcional)</label>
+          <input type="email" autoComplete="email" maxLength={150} value={correo} onChange={e => setCorreo(e.target.value)} className="w-full border rounded-lg p-3 mt-2" />
         </div>
 
         <div className="flex justify-end gap-4">
 
           <button
+            type="button"
             onClick={cerrar}
             className="px-6 py-3 rounded-lg border"
           >
@@ -208,9 +141,10 @@ export default function CheckoutModal({
 
           <button
             type="submit"
+            disabled={enviando}
             className="bg-red-700 text-white px-8 py-3 rounded-lg hover:bg-red-800"
           >
-            Confirmar · S/ {total.toFixed(2)}
+            {enviando ? "Enviando…" : `Confirmar · S/ ${total.toFixed(2)}`}
 
           </button>
 

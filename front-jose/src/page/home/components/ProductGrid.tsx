@@ -4,7 +4,7 @@ import { Producto } from "../home";
 
 interface Props {
   productos: Producto[];
-  agregarProducto: (producto: Producto, tamano: string, precioFinal: number) => void;
+  agregarProducto: (producto: Producto) => void;
 }
 
 export default function ProductGrid({
@@ -29,6 +29,7 @@ export default function ProductGrid({
         ))}
 
       </div>
+      {productos.length === 0 && <p className="col-span-full py-12 text-center text-gray-500">No hay productos disponibles para mostrar.</p>}
 
     </section>
 

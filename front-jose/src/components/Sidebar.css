@@ -76,3 +76,9 @@
   border-radius: 10px;
   object-fit: cover;
 }
+
+.sidebar-account { margin: 12px 16px 0; padding: 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; display: flex; flex-direction: column; gap: 4px; }
+.sidebar-account-name { color: #fff; font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.sidebar-account-role { color: #b8b6c9; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.sidebar-logout { margin: 8px 16px 0; border: 0; background: transparent; color: #d7d5e0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; text-align: left; }
+.sidebar-logout:hover { color: white; background: rgba(255,255,255,.08); }

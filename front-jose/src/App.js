@@ -7,75 +7,77 @@ import Inventario from './pages/Inventario/Inventario';
 import Gastos from './pages/Gastos/Gastos';
 import WebAdmin from './pages/WebAdmin/WebAdmin';
 import Reportes from './pages/Reportes/Reportes';
-import SunatInterno from './pages/SunatInterno/SunatInterno';
 import Usuarios from './pages/Usuarios/Usuarios';
+import Comprobantes from './pages/Comprobantes/Comprobantes';
 import MainLayout from './layout/MainLayout';
 import Home from './page/home/home';
+import { useAuth } from './context/AuthContext';
 
-const PUBLIC_PATH = '/';
 const ADMIN_LOGIN_PATH = '/admin/login';
 const ADMIN_BASE_PATH = '/admin';
+const access = {
+  Dashboard: ['ADMIN', 'CAJERO', 'COCINA'], Pedidos: ['ADMIN', 'CAJERO', 'COCINA'],
+  Caja: ['ADMIN', 'CAJERO'], Inventario: ['ADMIN'], Gastos: ['ADMIN'],
+  'Web Admin': ['ADMIN'], Reportes: ['ADMIN'], Usuarios: ['ADMIN'], Comprobantes: ['ADMIN', 'CAJERO'],
+};
+const normalizarRol = rol => String(rol || '').toUpperCase().replace('ADMINISTRADOR', 'ADMIN');
 
 function App() {
-  const [logueado, setLogueado] = useState(false);
+  const { autenticado, usuario, cerrarSesion } = useAuth();
   const [pagina, setPagina] = useState('Dashboard');
   const [path, setPath] = useState(window.location.pathname);
+  const [sesionExpirada, setSesionExpirada] = useState(false);
 
   useEffect(() => {
-    const handlePopState = () => {
-      setPath(window.location.pathname);
-    };
-
+    const handlePopState = () => setPath(window.location.pathname);
+    const handleExpired = () => { setSesionExpirada(true); cerrarSesion(); };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+    window.addEventListener('focarela:sesion-expirada', handleExpired);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('focarela:sesion-expirada', handleExpired);
+    };
+  }, [cerrarSesion]);
 
-  const navegar = (nuevoPath) => {
+  const navegar = (nuevoPath, reemplazar = false) => {
     if (window.location.pathname !== nuevoPath) {
-      window.history.pushState({}, '', nuevoPath);
+      window.history[reemplazar ? 'replaceState' : 'pushState']({}, '', nuevoPath);
       setPath(nuevoPath);
     }
   };
 
-  if (path === PUBLIC_PATH) {
-    return <Home />;
+  if (path === '/') return <Home />;
+  if (path === ADMIN_LOGIN_PATH || !autenticado) {
+    return <Login aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''} onLogin={() => { setSesionExpirada(false); setPagina('Dashboard'); navegar(ADMIN_BASE_PATH, true); }} />;
   }
 
-  if (path === ADMIN_LOGIN_PATH) {
-    return (
-      <Login
-        onLogin={() => {
-          setLogueado(true);
-          navegar(ADMIN_BASE_PATH);
-        }}
-      />
-    );
+  const rol = normalizarRol(usuario?.rol);
+  const paginasPermitidas = Object.keys(access).filter(nombre => access[nombre].includes(rol));
+  const paginaActual = paginasPermitidas.includes(pagina) ? pagina : (paginasPermitidas[0] || 'Pedidos');
+  let contenido;
+  switch (paginaActual) {
+    case 'Pedidos': contenido = <Pedidos />; break;
+    case 'Caja': contenido = <Caja />; break;
+    case 'Inventario': contenido = <Inventario />; break;
+    case 'Gastos': contenido = <Gastos />; break;
+    case 'Web Admin': contenido = <WebAdmin />; break;
+    case 'Reportes': contenido = <Reportes />; break;
+    case 'Usuarios': contenido = <Usuarios />; break;
+    case 'Comprobantes': contenido = <Comprobantes />; break;
+    default: contenido = <Dashboard />;
   }
 
-  if (!logueado) {
-    return <Login onLogin={() => setLogueado(true)} />;
-  }
-
-  return (
-    <MainLayout
-      pagina={pagina}
-      onCambiarPagina={(nuevaPagina) => {
-        setPagina(nuevaPagina);
-        navegar(ADMIN_BASE_PATH);
-      }}
-    >
-      {pagina === 'Home' && <Home />}
-      {pagina === 'Dashboard' && <Dashboard />}
-      {pagina === 'Pedidos' && <Pedidos />}
-      {pagina === 'Caja' && <Caja />}
-      {pagina === 'Inventario' && <Inventario />}
-      {pagina === 'Gastos' && <Gastos />}
-      {pagina === 'Web Admin' && <WebAdmin />}
-      {pagina === 'Reportes' && <Reportes />}
-      {pagina === 'SUNAT / Interno' && <SunatInterno />}
-      {pagina === 'Usuarios' && <Usuarios />}
-    </MainLayout>
-  );
+  return <MainLayout
+    pagina={paginaActual}
+    rol={rol}
+    usuario={usuario}
+    onCerrarSesion={() => { cerrarSesion(); setSesionExpirada(false); navegar(ADMIN_LOGIN_PATH, true); }}
+    onCambiarPagina={nombre => {
+      if (paginasPermitidas.includes(nombre)) setPagina(nombre);
+      navegar(ADMIN_BASE_PATH, true);
+    }}
+    aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''}
+  >{contenido}</MainLayout>;
 }
 
 export default App;

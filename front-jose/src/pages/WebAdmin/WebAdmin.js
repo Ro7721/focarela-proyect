@@ -1,492 +1,134 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './WebAdmin.css';
-import {
-  listarProductos,
-  crearProducto,
-  actualizarProducto,
-  eliminarProducto
-} from '../../api/producto/apiproducto';
-import {
-  listarCategorias,
-  crearCategoria
-} from '../../api/categoriap/apicategoriap';
+import { listarProductos, crearProducto, actualizarProducto, eliminarProducto } from '../../api/producto/apiproducto';
+import { listarCategorias, crearCategoria } from '../../api/categoriap/apicategoriap';
 
-const IMAGEN_FALLBACK = 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&q=80';
-
-const CATEGORIAS_DEFAULT = [
-  { nombre: 'Pizzas', descripcion: 'Pizzas clásicas y especiales' },
-  { nombre: 'Especiales', descripcion: 'Pizzas gourmet y de la casa' },
-  { nombre: 'Calzones', descripcion: 'Calzones rellenos al horno' },
-  { nombre: 'Bebidas', descripcion: 'Gaseosas y bebidas frías' },
-];
+const imagenFallback = '/focarela.jpg';
+const formVacio = { nombre: '', categoria: '', precio: '', descripcion: '', imagen: '', estado: true };
+const errorDeNegocio = respuesta => respuesta?.type === 'error' ? respuesta.listMessage?.join(' ') || 'La operación no fue aceptada.' : '';
 
 function WebAdmin() {
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [cargando, setCargando] = useState(true);
-
-  // Estado del Modal de Formulario
-  const [modalAbierto, setModalAbierto] = useState(false);
-  const [editandoProducto, setEditandoProducto] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroCategoria, setFiltroCategoria] = useState('todas');
+  const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [productoDialogo, setProductoDialogo] = useState(false);
+  const [categoriaDialogo, setCategoriaDialogo] = useState(false);
+  const [productoEditando, setProductoEditando] = useState(null);
+  const [form, setForm] = useState(formVacio);
+  const [formCategoria, setFormCategoria] = useState({ nombre: '', descripcion: '' });
 
-  // Campos del formulario
-  const [formNombre, setFormNombre] = useState('');
-  const [formIdCategoria, setFormIdCategoria] = useState('');
-  const [formPrecio, setFormPrecio] = useState('');
-  const [formDescripcion, setFormDescripcion] = useState('');
-  const [formImagen, setFormImagen] = useState('');
-  const [formEstado, setFormEstado] = useState(true);
-
-  // Información del local
-  const [direccion, setDireccion] = useState(localStorage.getItem('focarela_direccion') || 'Av. Perú 123, Abancay');
-  const [telefono, setTelefono] = useState(localStorage.getItem('focarela_telefono') || '083-321456');
-  const [whatsapp, setWhatsapp] = useState(localStorage.getItem('focarela_whatsapp') || '983123456');
-  const [horario, setHorario] = useState(localStorage.getItem('focarela_horario') || '11:00 - 22:00');
-
-  const cargarDatos = async () => {
-    setCargando(true);
+  const cargar = useCallback(async () => {
+    setCargando(true); setError('');
     try {
-      let [prodsData, catsData] = await Promise.all([
-        listarProductos().catch(() => []),
-        listarCategorias().catch(() => []),
-      ]);
-
-      if (!Array.isArray(catsData) || catsData.length === 0) {
-        for (const cat of CATEGORIAS_DEFAULT) {
-          try {
-            await crearCategoria(cat);
-          } catch (e) {
-            console.error('Error creando categoría inicial:', e);
-          }
-        }
-        catsData = await listarCategorias().catch(() => []);
-      }
-
-      setCategorias(Array.isArray(catsData) ? catsData : []);
-      setProductos(Array.isArray(prodsData) ? prodsData : []);
-
-      if (Array.isArray(catsData) && catsData.length > 0 && !formIdCategoria) {
-        setFormIdCategoria(catsData[0].idCategoria);
-      }
-    } catch (err) {
-      console.error('Error cargando catálogo:', err);
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargarDatos();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      const [productosData, categoriasData] = await Promise.all([listarProductos(), listarCategorias()]);
+      setProductos(Array.isArray(productosData) ? productosData : []);
+      setCategorias(Array.isArray(categoriasData) ? categoriasData : []);
+    } catch (e) { setError(e.message || 'No se pudo cargar el catálogo.'); }
+    finally { setCargando(false); }
   }, []);
+  useEffect(() => { cargar(); }, [cargar]);
 
-  const abrirModalNuevo = () => {
-    setEditandoProducto(null);
-    setFormNombre('');
-    setFormIdCategoria(categorias[0]?.idCategoria || '');
-    setFormPrecio('32.00');
-    setFormDescripcion('');
-    setFormImagen('');
-    setFormEstado(true);
-    setModalAbierto(true);
-  };
+  const publicados = productos.filter(p => p.estado).length;
+  const filtrados = useMemo(() => productos.filter(p => {
+    const texto = `${p.nombre || ''} ${p.descripcion || ''}`.toLowerCase();
+    return texto.includes(busqueda.trim().toLowerCase())
+      && (filtroCategoria === 'todas' || p.idCategoria === filtroCategoria)
+      && (filtroEstado === 'todos' || (filtroEstado === 'publicados' ? p.estado : !p.estado));
+  }), [productos, busqueda, filtroCategoria, filtroEstado]);
 
-  const abrirModalEditar = (p) => {
-    setEditandoProducto(p);
-    setFormNombre(p.nombre || '');
-    setFormIdCategoria(p.categoria?.idCategoria || (categorias[0] && categorias[0].idCategoria) || '');
-    setFormPrecio(String(p.precio || ''));
-    setFormDescripcion(p.descripcion || '');
-    setFormImagen(p.imagen || '');
-    setFormEstado(Boolean(p.estado));
-    setModalAbierto(true);
-  };
+  function abrirNuevo() { setProductoEditando(null); setForm({ ...formVacio, categoria: categorias[0]?.idCategoria || '' }); setError(''); setProductoDialogo(true); }
+  function abrirEdicion(producto) {
+    setProductoEditando(producto);
+    setForm({ nombre: producto.nombre || '', categoria: producto.idCategoria || '', precio: String(producto.precio ?? ''), descripcion: producto.descripcion || '', imagen: producto.imagen || '', estado: Boolean(producto.estado) });
+    setError(''); setProductoDialogo(true);
+  }
+  function cerrarProducto() { if (!guardando) { setProductoDialogo(false); setProductoEditando(null); setError(''); } }
 
-  const cerrarModal = () => {
-    setModalAbierto(false);
-    setEditandoProducto(null);
-  };
-
-  const handleSeleccionarImagen = (event) => {
-    const archivo = event.target.files?.[0];
-    if (!archivo) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
-      alert('Selecciona una imagen JPG, PNG o WEBP.');
-      event.target.value = '';
-      return;
-    }
-    if (archivo.size > 5 * 1024 * 1024) {
-      alert('La imagen no debe pesar más de 5 MB.');
-      event.target.value = '';
-      return;
-    }
+  function seleccionarImagen(event) {
+    const archivo = event.target.files?.[0]; if (!archivo) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) { setError('Usa una imagen JPG, PNG o WEBP.'); event.target.value = ''; return; }
+    if (archivo.size > 5 * 1024 * 1024) { setError('La imagen debe pesar menos de 5 MB.'); event.target.value = ''; return; }
     const lector = new FileReader();
-    lector.onload = () => setFormImagen(String(lector.result));
-    lector.onerror = () => alert('No se pudo leer la imagen seleccionada.');
+    lector.onload = () => { setForm(prev => ({ ...prev, imagen: String(lector.result) })); setError(''); };
+    lector.onerror = () => setError('No se pudo leer la imagen seleccionada.');
     lector.readAsDataURL(archivo);
-  };
+  }
 
-  const handleGuardarProducto = async (e) => {
-    e.preventDefault();
-    if (!formNombre.trim()) {
-      alert('Por favor escribe el nombre del producto.');
-      return;
-    }
-    const precioNum = parseFloat(formPrecio);
-    if (isNaN(precioNum) || precioNum <= 0) {
-      alert('Por favor ingresa un precio válido en Soles.');
-      return;
-    }
-    if (!formImagen) {
-      alert('Selecciona una imagen para el producto.');
-      return;
-    }
+  async function guardarProducto(event) {
+    event.preventDefault(); setError('');
+    const precio = Number(form.precio);
+    if (!form.nombre.trim() || !form.categoria || !Number.isFinite(precio) || precio <= 0 || !form.imagen) { setError('Completa nombre, categoría, un precio mayor a cero y una imagen.'); return; }
+    setGuardando(true);
+    const payload = { idCategoria: form.categoria, nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), precio, imagen: form.imagen, estado: form.estado };
+    try {
+      const respuesta = productoEditando ? await actualizarProducto(productoEditando.idProducto, payload) : await crearProducto(payload);
+      if (!respuesta?.idProducto) throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó el producto.');
+      const mensaje = errorDeNegocio(respuesta); if (mensaje) throw new Error(mensaje);
+      setProductoDialogo(false); setProductoEditando(null); setAviso(productoEditando ? 'Producto actualizado.' : 'Producto publicado.'); await cargar();
+    } catch (e) { setError(e.message || 'No se pudo guardar el producto.'); }
+    finally { setGuardando(false); }
+  }
 
-    let catId = formIdCategoria;
-    if (!catId && categorias.length > 0) {
-      catId = categorias[0].idCategoria;
-    }
+  async function cambiarDisponibilidad(producto) {
+    setError('');
+    try {
+      const respuesta = await actualizarProducto(producto.idProducto, { idCategoria: producto.idCategoria, nombre: producto.nombre, descripcion: producto.descripcion || '', precio: producto.precio, imagen: producto.imagen || '', estado: !producto.estado });
+      if (!respuesta?.idProducto) throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó el cambio de visibilidad.');
+      const mensaje = errorDeNegocio(respuesta); if (mensaje) throw new Error(mensaje);
+      setAviso(producto.estado ? 'Producto ocultado del catálogo.' : 'Producto publicado en el catálogo.'); await cargar();
+    } catch (e) { setError(e.message || 'No se pudo cambiar la visibilidad.'); }
+  }
 
-    const payload = {
-      idCategoria: catId,
-      nombre: formNombre.trim(),
-      descripcion: formDescripcion.trim(),
-      precio: precioNum,
-      imagen: formImagen,
-      estado: formEstado,
-    };
+  async function darDeBaja(producto) {
+    if (!window.confirm(`¿Ocultar “${producto.nombre}” del catálogo?`)) return;
+    try { await eliminarProducto(producto.idProducto); setAviso('Producto retirado del catálogo.'); await cargar(); }
+    catch (e) { setError(e.message || 'No se pudo retirar el producto.'); }
+  }
 
+  async function guardarCategoria(event) {
+    event.preventDefault(); setError('');
+    if (!formCategoria.nombre.trim()) { setError('Escribe un nombre para la categoría.'); return; }
     setGuardando(true);
     try {
-      if (editandoProducto && editandoProducto.idProducto) {
-        await actualizarProducto(editandoProducto.idProducto, payload);
-        alert(`Producto "${payload.nombre}" actualizado correctamente.`);
-      } else {
-        await crearProducto(payload);
-        alert(`Producto "${payload.nombre}" agregado con éxito al catálogo.`);
-      }
-      cerrarModal();
-      await cargarDatos();
-    } catch (err) {
-      alert('Error al guardar el producto: ' + err.message);
-    } finally {
-      setGuardando(false);
-    }
-  };
+      const respuesta = await crearCategoria({ nombre: formCategoria.nombre.trim(), descripcion: formCategoria.descripcion.trim() });
+      if (!respuesta?.idCategoria) throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó la categoría.');
+      const mensaje = errorDeNegocio(respuesta); if (mensaje) throw new Error(mensaje);
+      setCategoriaDialogo(false); setFormCategoria({ nombre: '', descripcion: '' }); setAviso('Categoría creada.'); await cargar();
+      if (respuesta?.idCategoria) setForm(prev => ({ ...prev, categoria: respuesta.idCategoria }));
+    } catch (e) { setError(e.message || 'No se pudo crear la categoría.'); }
+    finally { setGuardando(false); }
+  }
 
-  const handleCrearCategoriaRapida = async () => {
-    const nombre = prompt('Nombre de la nueva categoría (ej: Pastas, Postres, Combos):');
-    if (!nombre) return;
-    try {
-      const nueva = await crearCategoria({
-        nombre: nombre.trim(),
-        descripcion: `Categoría ${nombre.trim()}`
-      });
-      alert(`Categoría "${nombre}" creada.`);
-      await cargarDatos();
-      if (nueva?.idCategoria) {
-        setFormIdCategoria(nueva.idCategoria);
-      }
-    } catch (e) {
-      alert('Error al crear categoría: ' + e.message);
-    }
-  };
+  return <main className="catalog-page">
+    <header className="catalog-heading"><div><p className="catalog-eyebrow">TIENDA · CONTENIDO</p><h1>Catálogo</h1><p>Administra los productos, precios y categorías que aparecen en la tienda.</p></div><div className="catalog-heading-actions"><button type="button" className="catalog-button secondary" onClick={cargar} disabled={cargando}>Actualizar</button><button type="button" className="catalog-button primary" onClick={abrirNuevo}>＋ Nuevo producto</button></div></header>
+    {error && !productoDialogo && !categoriaDialogo && <div className="catalog-alert error" role="alert">{error}</div>}{aviso && <div className="catalog-alert success" role="status">{aviso}<button type="button" aria-label="Cerrar aviso" onClick={() => setAviso('')}>×</button></div>}
 
-  const toggleDisponible = async (p) => {
-    const nuevoEstado = !p.estado;
-    try {
-      await actualizarProducto(p.idProducto, {
-        idCategoria: p.categoria?.idCategoria || (categorias[0] && categorias[0].idCategoria),
-        nombre: p.nombre,
-        descripcion: p.descripcion || '',
-        precio: p.precio,
-        imagen: p.imagen || '',
-        estado: nuevoEstado,
-      });
-      cargarDatos();
-    } catch (e) {
-      alert('Error actualizando disponibilidad: ' + e.message);
-    }
-  };
+    <section className="catalog-summary"><article><span className="catalog-summary-icon blue">▦</span><div><span>Total de productos</span><strong>{cargando ? '—' : productos.length}</strong></div></article><article><span className="catalog-summary-icon green">✓</span><div><span>Disponibles en tienda</span><strong>{cargando ? '—' : publicados}</strong></div></article><article><span className="catalog-summary-icon amber">▤</span><div><span>Categorías</span><strong>{cargando ? '—' : categorias.length}</strong></div></article></section>
 
-  const handleEliminarProducto = async (idProducto, nombre) => {
-    if (!window.confirm(`¿Deseas eliminar "${nombre || 'este producto'}" del catálogo?`)) return;
-    try {
-      await eliminarProducto(idProducto);
-      alert('Producto eliminado.');
-      cargarDatos();
-    } catch (e) {
-      alert('Error al eliminar producto: ' + e.message);
-    }
-  };
+    <section className="catalog-panel"><div className="catalog-panel-heading"><div><h2>Productos</h2><p>Revisa rápidamente lo que está publicado y su precio.</p></div><button type="button" className="catalog-text-button" onClick={() => { setError(''); setCategoriaDialogo(true); }}>＋ Nueva categoría</button></div>
+      <div className="catalog-toolbar"><label className="catalog-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar productos" placeholder="Buscar por nombre o descripción…" value={busqueda} onChange={e => setBusqueda(e.target.value)} /></label><div className="catalog-filters"><select aria-label="Filtrar por categoría" value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}><option value="todas">Todas las categorías</option>{categorias.map(c => <option key={c.idCategoria} value={c.idCategoria}>{c.nombre}</option>)}</select><select aria-label="Filtrar por publicación" value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}><option value="todos">Todos los estados</option><option value="publicados">Disponibles</option><option value="ocultos">Ocultos</option></select></div></div>
+      {cargando ? <div className="catalog-empty"><span className="catalog-spinner" />Cargando catálogo…</div> : error && productos.length === 0 ? <div className="catalog-empty"><strong>No se pudo cargar el catálogo.</strong><p>{error}</p><button type="button" className="catalog-button secondary" onClick={cargar}>Reintentar</button></div> : filtrados.length === 0 ? <div className="catalog-empty"><span className="catalog-empty-icon">⌕</span><strong>{productos.length ? 'No encontramos productos' : 'Tu catálogo está vacío'}</strong><p>{productos.length ? 'Prueba otra búsqueda o cambia los filtros.' : 'Agrega un producto para empezar a mostrar tu menú.'}</p>{!productos.length && <button type="button" className="catalog-button primary" onClick={abrirNuevo}>＋ Agregar primer producto</button>}</div> : <div className="catalog-grid">{filtrados.map(producto => <article className={`product-card ${!producto.estado ? 'is-hidden' : ''}`} key={producto.idProducto}><div className="product-image-wrap"><img src={producto.imagen || imagenFallback} alt={producto.nombre} onError={e => { e.currentTarget.src = imagenFallback; }} /><span className={`product-state ${producto.estado ? 'available' : 'hidden'}`}>{producto.estado ? 'Disponible' : 'Oculto'}</span><button className="product-edit-icon" type="button" aria-label={`Editar ${producto.nombre}`} onClick={() => abrirEdicion(producto)}>✎</button></div><div className="product-card-body"><div className="product-card-meta"><span>{producto.categoriaNombre || categorias.find(c => c.idCategoria === producto.idCategoria)?.nombre || 'Sin categoría'}</span><strong>S/ {Number(producto.precio || 0).toFixed(2)}</strong></div><h3>{producto.nombre}</h3><p>{producto.descripcion || 'Sin descripción.'}</p><footer><button type="button" className="product-publish" onClick={() => cambiarDisponibilidad(producto)}>{producto.estado ? 'Ocultar en tienda' : 'Publicar'}</button><button type="button" className="product-remove" onClick={() => darDeBaja(producto)}>Retirar</button></footer></div></article>)}</div>}
+      <div className="catalog-panel-footer">Mostrando {filtrados.length} de {productos.length} productos</div>
+    </section>
 
-  const guardarInfo = () => {
-    localStorage.setItem('focarela_direccion', direccion);
-    localStorage.setItem('focarela_telefono', telefono);
-    localStorage.setItem('focarela_whatsapp', whatsapp);
-    localStorage.setItem('focarela_horario', horario);
-    alert('Información guardada correctamente.');
-  };
+    {productoDialogo && <div className="catalog-backdrop" onMouseDown={e => e.target === e.currentTarget && cerrarProducto()}><section className="catalog-dialog" role="dialog" aria-modal="true" aria-labelledby="product-dialog-title"><header><div><p className="catalog-eyebrow">DETALLE DEL PRODUCTO</p><h2 id="product-dialog-title">{productoEditando ? 'Editar producto' : 'Nuevo producto'}</h2><p>Completa cómo se mostrará en la tienda.</p></div><button type="button" className="catalog-close" aria-label="Cerrar" onClick={cerrarProducto}>×</button></header><form onSubmit={guardarProducto}>
+      <label className="catalog-field">Nombre<input autoFocus value={form.nombre} onChange={e => setForm({ ...form, nombre: e.target.value })} maxLength={100} placeholder="Ej. Pizza cuatro quesos" required /></label>
+      <div className="catalog-form-grid"><label className="catalog-field">Categoría<select value={form.categoria} onChange={e => setForm({ ...form, categoria: e.target.value })} required><option value="">Selecciona categoría</option>{categorias.map(c => <option key={c.idCategoria} value={c.idCategoria}>{c.nombre}</option>)}</select></label><label className="catalog-field">Precio (S/)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.precio} onChange={e => setForm({ ...form, precio: e.target.value })} placeholder="0.00" required /></label></div>
+      <label className="catalog-field">Descripción<textarea rows="3" maxLength={1000} value={form.descripcion} onChange={e => setForm({ ...form, descripcion: e.target.value })} placeholder="Ingredientes o detalles para el cliente" /></label>
+      <div className="catalog-field"><span>Imagen</span><label className="catalog-upload"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={seleccionarImagen} /><span className="catalog-upload-icon">↑</span><strong>{form.imagen ? 'Cambiar imagen' : 'Seleccionar imagen'}</strong><small>JPG, PNG o WEBP · máximo 5 MB</small></label>{form.imagen && <img className="catalog-preview" src={form.imagen} alt="Vista previa del producto" onError={e => { e.currentTarget.src = imagenFallback; }} />}</div>
+      <label className="catalog-checkbox"><input type="checkbox" checked={form.estado} onChange={e => setForm({ ...form, estado: e.target.checked })} /><span><strong>Disponible en tienda</strong><small>El producto se muestra a los clientes cuando está activo.</small></span></label>
+      {error && <div className="catalog-alert error" role="alert">{error}</div>}<footer><button type="button" className="catalog-button secondary" onClick={cerrarProducto} disabled={guardando}>Cancelar</button><button type="submit" className="catalog-button primary" disabled={guardando || categorias.length === 0}>{guardando ? 'Guardando…' : productoEditando ? 'Guardar cambios' : 'Crear producto'}</button></footer>
+      {categorias.length === 0 && <p className="catalog-form-note">Crea una categoría antes de registrar productos.</p>}
+    </form></section></div>}
 
-  return (
-    <div className="webadmin-page">
-      <div className="webadmin-header">
-        <div>
-          <h1>Catálogo Web</h1>
-          <p className="webadmin-subtitulo">
-            Gestiona los productos, pizzas y bebidas disponibles para los clientes en la tienda online.
-          </p>
-        </div>
-      </div>
-
-      {/* Tarjeta de Gestión de Productos */}
-      <section className="webadmin-card">
-        <div className="webadmin-top">
-          <div>
-            <h3>Productos en Catálogo</h3>
-            <span className="total-badge">{productos.length} productos registrados</span>
-          </div>
-          <button className="agregar-producto-btn" onClick={abrirModalNuevo}>
-            + Agregar Nuevo Producto
-          </button>
-        </div>
-
-        {cargando ? (
-          <div className="loading-state">
-            <p>Cargando catálogo...</p>
-          </div>
-        ) : (
-          <div className="table-responsive">
-            <table className="productos-table">
-              <thead>
-                <tr>
-                  <th>FOTO</th>
-                  <th>PRODUCTO</th>
-                  <th>CATEGORÍA</th>
-                  <th>PRECIO</th>
-                  <th>DESCRIPCIÓN</th>
-                  <th>VISIBLE EN TIENDA</th>
-                  <th>ACCIONES</th>
-                </tr>
-              </thead>
-              <tbody>
-                {productos.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="empty-table">
-                      No hay productos registrados aún. Haz clic en <strong>+ Agregar Nuevo Producto</strong> para crear tu primera pizza o bebida.
-                    </td>
-                  </tr>
-                ) : (
-                  productos.map((p) => (
-                    <tr key={p.idProducto}>
-                      <td>
-                        <img
-                          src={p.imagen || IMAGEN_FALLBACK}
-                          alt={p.nombre}
-                          className="producto-thumb"
-                          onError={(e) => {
-                            e.currentTarget.src = IMAGEN_FALLBACK;
-                          }}
-                        />
-                      </td>
-                      <td className="producto-nombre-cell">
-                        <strong>{p.nombre}</strong>
-                      </td>
-                      <td>
-                        <span className="categoria-chip">
-                          {p.categoria?.nombre || 'Pizzas'}
-                        </span>
-                      </td>
-                      <td className="precio-cell">
-                        S/ {Number(p.precio || 0).toFixed(2)}
-                      </td>
-                      <td className="descripcion-cell">
-                        {p.descripcion || '-'}
-                      </td>
-                      <td>
-                        <div
-                          className={`toggle-switch ${p.estado ? 'on' : 'off'}`}
-                          onClick={() => toggleDisponible(p)}
-                          style={{ cursor: 'pointer' }}
-                          title={p.estado ? 'Visible en catálogo' : 'Oculto en catálogo'}
-                        >
-                          <div className="toggle-circle"></div>
-                        </div>
-                      </td>
-                      <td>
-                        <button
-                          className="accion-btn editar"
-                          onClick={() => abrirModalEditar(p)}
-                          title="Editar producto"
-                        >
-                          ✏️ Editar
-                        </button>
-                        <button
-                          className="accion-btn eliminar"
-                          onClick={() => handleEliminarProducto(p.idProducto, p.nombre)}
-                          title="Eliminar producto"
-                        >
-                          🗑️
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* MODAL FORMULARIO AGREGAR / EDITAR PRODUCTO */}
-      {modalAbierto && (
-        <div className="modal-overlay" onClick={cerrarModal}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{editandoProducto ? '✏️ Editar Producto' : '🍕 Agregar Producto al Catálogo'}</h2>
-              <button className="modal-close" onClick={cerrarModal}>✕</button>
-            </div>
-
-            <form onSubmit={handleGuardarProducto} className="modal-form">
-              <div className="form-group">
-                <label>Nombre del Producto *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Pizza Artesanal Cuatro Quesos"
-                  value={formNombre}
-                  onChange={(e) => setFormNombre(e.target.value)}
-                />
-              </div>
-
-              <div className="form-row-2">
-                <div className="form-group">
-                  <div className="label-with-action">
-                    <label>Categoría *</label>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={handleCrearCategoriaRapida}
-                    >
-                      + Nueva Categoría
-                    </button>
-                  </div>
-                  <select
-                    value={formIdCategoria}
-                    onChange={(e) => setFormIdCategoria(e.target.value)}
-                    required
-                  >
-                    {categorias.map((cat) => (
-                      <option key={cat.idCategoria} value={cat.idCategoria}>
-                        {cat.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label>Precio Base (S/) *</label>
-                  <input
-                    type="number"
-                    step="0.50"
-                    min="1"
-                    required
-                    placeholder="32.00"
-                    value={formPrecio}
-                    onChange={(e) => setFormPrecio(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label>Descripción / Ingredientes (Visible para el cliente)</label>
-                <textarea
-                  rows={3}
-                  placeholder="Ej: Mozzarella, queso azul, salsa pomodoro y orégano fresco."
-                  value={formDescripcion}
-                  onChange={(e) => setFormDescripcion(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Imagen del Producto *</label>
-                <label className="image-upload-box">
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleSeleccionarImagen} />
-                  <span className="upload-icon">⬆</span>
-                  <strong>{formImagen ? 'Cambiar imagen' : 'Seleccionar imagen'}</strong>
-                  <small>JPG, PNG o WEBP · máximo 5 MB</small>
-                </label>
-
-                {formImagen && (
-                  <div className="preview-container">
-                    <span className="preview-label">Vista previa:</span>
-                    <img
-                      src={formImagen}
-                      alt="Vista previa"
-                      className="img-preview"
-                      onError={(e) => {
-                        e.currentTarget.src = IMAGEN_FALLBACK;
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="form-group checkbox-group">
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={formEstado}
-                    onChange={(e) => setFormEstado(e.target.checked)}
-                  />
-                  <span>Producto disponible y visible en el catálogo</span>
-                </label>
-              </div>
-
-              <div className="modal-actions">
-                <button type="button" className="btn-cancelar" onClick={cerrarModal} disabled={guardando}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-guardar" disabled={guardando}>
-                  {guardando ? 'Guardando...' : editandoProducto ? 'Actualizar Producto' : 'Guardar y Publicar'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Información del Local */}
-      <section className="webadmin-card">
-        <h3>Información General del Negocio</h3>
-        <p className="info-help">Estos datos se muestran en la cabecera y pie de página de la tienda online.</p>
-
-        <div className="info-grid">
-          <div className="info-field">
-            <label>Dirección</label>
-            <input value={direccion} onChange={e => setDireccion(e.target.value)} />
-          </div>
-          <div className="info-field">
-            <label>Teléfono</label>
-            <input value={telefono} onChange={e => setTelefono(e.target.value)} />
-          </div>
-          <div className="info-field">
-            <label>WhatsApp</label>
-            <input value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
-          </div>
-          <div className="info-field">
-            <label>Horario</label>
-            <input value={horario} onChange={e => setHorario(e.target.value)} />
-          </div>
-        </div>
-
-        <button className="guardar-info-btn" onClick={guardarInfo}>
-          Guardar Información de Contacto
-        </button>
-      </section>
-    </div>
-  );
+    {categoriaDialogo && <div className="catalog-backdrop" onMouseDown={e => e.target === e.currentTarget && !guardando && setCategoriaDialogo(false)}><section className="catalog-dialog category-dialog" role="dialog" aria-modal="true" aria-labelledby="category-dialog-title"><header><div><p className="catalog-eyebrow">ORGANIZACIÓN DEL MENÚ</p><h2 id="category-dialog-title">Nueva categoría</h2><p>Las categorías ayudan a organizar los productos de la tienda.</p></div><button type="button" className="catalog-close" aria-label="Cerrar" onClick={() => setCategoriaDialogo(false)}>×</button></header><form onSubmit={guardarCategoria}><label className="catalog-field">Nombre<input autoFocus maxLength={100} value={formCategoria.nombre} onChange={e => setFormCategoria({ ...formCategoria, nombre: e.target.value })} placeholder="Ej. Bebidas" required /></label><label className="catalog-field">Descripción<textarea rows="3" maxLength={500} value={formCategoria.descripcion} onChange={e => setFormCategoria({ ...formCategoria, descripcion: e.target.value })} placeholder="Descripción opcional" /></label>{error && <div className="catalog-alert error" role="alert">{error}</div>}<footer><button type="button" className="catalog-button secondary" onClick={() => setCategoriaDialogo(false)} disabled={guardando}>Cancelar</button><button type="submit" className="catalog-button primary" disabled={guardando}>{guardando ? 'Creando…' : 'Crear categoría'}</button></footer></form></section></div>}
+  </main>;
 }
 
 export default WebAdmin;

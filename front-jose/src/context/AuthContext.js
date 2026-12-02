@@ -1,54 +1,61 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const AuthContext = createContext(null);
+const SESSION_KEY = 'focarela_session';
 
-const DEFAULT_USER = {
-  idUsuario: 1,
-  nombre: 'Administrador',
-  usuario: 'admin',
-  rol: 'ADMIN'
-};
+function leerSesion() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+    if (!value?.token || !value?.expiresAt || Date.parse(value.expiresAt) <= Date.now()) {
+      sessionStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return value;
+  } catch {
+    sessionStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
 
 export function AuthProvider({ children }) {
-  const [usuario, setUsuario] = useState(() => {
-    try {
-      const guardado = localStorage.getItem('focarela_usuario');
-      return guardado ? JSON.parse(guardado) : DEFAULT_USER;
-    } catch {
-      return DEFAULT_USER;
+  const [sesion, setSesion] = useState(leerSesion);
+  useEffect(() => {
+    if (!sesion) return undefined;
+    const tiempo = Date.parse(sesion.expiresAt) - Date.now();
+    if (tiempo <= 0) {
+      sessionStorage.removeItem(SESSION_KEY); setSesion(null);
+      window.dispatchEvent(new Event('focarela:sesion-expirada'));
+      return undefined;
     }
-  });
+    const timer = window.setTimeout(() => {
+      sessionStorage.removeItem(SESSION_KEY); setSesion(null);
+      window.dispatchEvent(new Event('focarela:sesion-expirada'));
+    }, tiempo);
+    return () => window.clearTimeout(timer);
+  }, [sesion]);
+  const iniciarSesion = useCallback((datos) => {
+    if (!datos?.token) throw new Error('El servidor no devolvió un token de acceso.');
+    const siguiente = { ...datos, expiresAt: datos.expiresAt || new Date(Date.now() + 15 * 60 * 1000).toISOString() };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(siguiente));
+    setSesion(siguiente);
+  }, []);
+  const cerrarSesion = useCallback(() => {
+    sessionStorage.removeItem(SESSION_KEY);
+    setSesion(null);
+  }, []);
 
-  const iniciarSesion = (datosUsuario) => {
-    const user = datosUsuario || DEFAULT_USER;
-    setUsuario(user);
-    try {
-      localStorage.setItem('focarela_usuario', JSON.stringify(user));
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const cerrarSesion = () => {
-    setUsuario(null);
-    try {
-      localStorage.removeItem('focarela_usuario');
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  return (
-    <AuthContext.Provider value={{ usuario, iniciarSesion, cerrarSesion }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  const value = useMemo(() => ({
+    usuario: sesion ? { ...sesion, nombreCompleto: `${sesion.nombre || ''} ${sesion.apellido || ''}`.trim() } : null,
+    token: sesion?.token || null,
+    iniciarSesion,
+    cerrarSesion,
+    autenticado: Boolean(sesion),
+  }), [sesion, iniciarSesion, cerrarSesion]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth debe usarse dentro de un AuthProvider');
-  }
+  if (!context) throw new Error('useAuth debe usarse dentro de un AuthProvider');
   return context;
 }

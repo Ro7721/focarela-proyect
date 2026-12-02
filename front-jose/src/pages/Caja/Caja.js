@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import './Caja.css';
 import { listarCajas, crearCaja } from '../../api/caja/apicaja';
-import { listarPedidos } from '../../api/pedido/apipedido';
+import { listarVentas } from '../../api/venta/apiventa';
 import { listarGastos } from '../../api/gasto/apigasto';
 import { useAuth } from '../../context/AuthContext';
-import { listarPedidosWeb } from '../../services/pedidosWeb';
 
 function calcularMetodos(movimientos) {
   const metodos = [
@@ -31,46 +30,38 @@ function Caja() {
   const [totalGastosHoy, setTotalGastosHoy] = useState(0);
   const [cargando, setCargando] = useState(true);
 
-  const cargarDatos = async () => {
+  const cargarDatos = useCallback(async () => {
     setCargando(true);
     const hoyStr = new Date().toDateString();
 
     try {
-      const [pedidosBackend, gastosBackend, cajasBackend] = await Promise.all([
-        listarPedidos().catch(() => []),
-        listarGastos().catch(() => []),
-        listarCajas().catch(() => []),
+      const [ventasBackend, cajasBackend] = await Promise.all([
+        listarVentas(),
+        listarCajas(),
       ]);
-
-      const pedidosWeb = listarPedidosWeb();
-      const todosPedidos = [
-        ...(Array.isArray(pedidosBackend) ? pedidosBackend : []),
-        ...(Array.isArray(pedidosWeb) ? pedidosWeb : [])
-      ];
+      let gastosBackend = [];
+      if (usuario?.rol?.toUpperCase().includes('ADMIN')) gastosBackend = await listarGastos();
+      const todasVentas = Array.isArray(ventasBackend) ? ventasBackend : [];
 
       // Filtrar pedidos de hoy
-      const pedidosDeHoy = todosPedidos.filter(p => {
-        if (!p.fecha) return true;
-        return new Date(p.fecha).toDateString() === hoyStr;
+      const ventasDeHoy = todasVentas.filter(v => {
+        if (!v.fechaVenta) return false;
+        return new Date(v.fechaVenta).toDateString() === hoyStr;
       });
 
       // Mapear a movimientos
-      const movs = pedidosDeHoy.map((p, idx) => {
-        const concepto = (p.detalles || []).map(d => `${d.cantidad}x ${d.productoNombre || d.nombre || 'Producto'}`).join(', ') || 'Pedido de comida';
-        const hora = p.fecha ? new Date(p.fecha).toLocaleTimeString('es-PE') : new Date().toLocaleTimeString('es-PE');
+      const movs = ventasDeHoy.filter(v => String(v.estadoPago || '').toUpperCase() === 'PAGADO').map((v) => {
+        const concepto = `Venta ${v.idVenta}`;
+        const hora = new Date(v.fechaVenta).toLocaleTimeString('es-PE');
         return {
-          id: p.idPedido || idx,
+          id: v.idVenta,
           hora,
           concepto,
-          metodo: p.metodoPago || p.metodo || 'Efectivo',
-          monto: Number(p.total || 0),
+          metodo: v.metodoPago || '—',
+          monto: Number(v.total || 0),
         };
       });
-
-      const localMovs = JSON.parse(localStorage.getItem('movimientos_caja') || '[]');
-      const combinados = movs.length > 0 ? movs : localMovs;
-
-      setMovimientos(combinados);
+      setMovimientos(movs);
 
       // Calcular egresos de hoy
       const egresosHoy = (Array.isArray(gastosBackend) ? gastosBackend : [])
@@ -84,11 +75,11 @@ function Caja() {
     } finally {
       setCargando(false);
     }
-  };
+  }, [usuario?.rol]);
 
   useEffect(() => {
     cargarDatos();
-  }, []);
+  }, [cargarDatos]);
 
   const metodos = calcularMetodos(movimientos);
   const ingresosHoy = movimientos.reduce((sum, m) => sum + Number(m.monto || 0), 0);
@@ -104,7 +95,7 @@ function Caja() {
 
     try {
       await crearCaja({
-        idUsuario: usuario?.idUsuario || '1',
+        idUsuario: usuario?.idUsuario,
         fecha: new Date().toISOString().split('T')[0],
         totalIngresos: ingresosHoy,
         totalEgresos: totalGastosHoy,
@@ -115,7 +106,6 @@ function Caja() {
       alert(
         `Cierre de Caja Diario Completado\n\nIngresos: S/ ${ingresosHoy.toFixed(2)}\nEgresos: S/ ${totalGastosHoy.toFixed(2)}\nSaldo Neto: S/ ${saldoFinal.toFixed(2)}\nTotal Pedidos: ${pedidosHoy}`
       );
-      localStorage.removeItem('movimientos_caja');
       cargarDatos();
     } catch (err) {
       alert('Error al guardar el cierre de caja: ' + err.message);

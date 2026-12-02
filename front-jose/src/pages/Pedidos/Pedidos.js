@@ -4,14 +4,13 @@ import { listarProductos } from '../../api/producto/apiproducto';
 import { listarClientes, crearCliente } from '../../api/cliente/apicliente';
 import { crearPedido, listarPedidos, actualizarPedido } from '../../api/pedido/apipedido';
 import { crearVenta } from '../../api/venta/apiventa';
-import { listarUsuarios } from '../../api/usuario/apiusuario';
 import { useAuth } from '../../context/AuthContext';
-import { listarPedidosWeb, actualizarEstadoPedidoWeb } from '../../services/pedidosWeb';
 
 function Pedidos() {
   const { usuario } = useAuth();
 
-  const [vista, setVista] = useState('nuevo');
+  const esCocina = String(usuario?.rol || '').toUpperCase().includes('COCINA');
+  const [vista, setVista] = useState(esCocina ? 'activos' : 'nuevo');
   const [productos, setProductos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [pedidosActivos, setPedidosActivos] = useState([]);
@@ -21,6 +20,12 @@ function Pedidos() {
   const [tipo, setTipo] = useState('Salón');
   const [metodoPago, setMetodoPago] = useState('Efectivo');
   const [comprobante, setComprobante] = useState('Boleta');
+  const [dniCliente, setDniCliente] = useState('');
+  const [rucCliente, setRucCliente] = useState('');
+  const [razonSocialCliente, setRazonSocialCliente] = useState('');
+  const [clienteNuevo, setClienteNuevo] = useState(false);
+  const [nombreClienteNuevo, setNombreClienteNuevo] = useState('');
+  const [telefonoClienteNuevo, setTelefonoClienteNuevo] = useState('');
 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
@@ -35,27 +40,11 @@ function Pedidos() {
     setCargando(true);
     setError(null);
     try {
-      const [productosData, clientesData] = await Promise.all([
-        listarProductos().catch(() => []),
-        listarClientes().catch(() => []),
-      ]);
+      const [productosData, clientesData] = await Promise.all([listarProductos(), listarClientes()]);
 
       setProductos((productosData || []).filter(p => p.estado));
       
-      let clientesValidos = clientesData || [];
-      if (clientesValidos.length === 0) {
-        try {
-          const cliNuevo = await crearCliente({
-            nombre: 'Cliente Mostrador',
-            telefono: '999999999',
-            correo: 'mostrador@focarela.com',
-            direccion: 'Local Central',
-          });
-          clientesValidos = [cliNuevo];
-        } catch (e) {
-          console.error(e);
-        }
-      }
+      const clientesValidos = Array.isArray(clientesData) ? clientesData : [];
       setClientes(clientesValidos);
       if (clientesValidos.length > 0 && !idCliente) {
         setIdCliente(clientesValidos[0].idCliente);
@@ -69,30 +58,28 @@ function Pedidos() {
   }
 
   async function cargarPedidosActivos() {
-    const web = listarPedidosWeb();
     try {
       const data = await listarPedidos();
-      const locales = (data || []).map(p => ({
+      const locales = (Array.isArray(data) ? data : []).map(p => ({
         ...p,
-        cliente: p.clienteNombre || p.cliente?.nombre || 'Cliente local',
-        origen: 'Local',
+        cliente: p.clienteNombre || p.cliente?.nombre || clientes.find(c => c.idCliente === p.idCliente)?.nombre || (p.idCliente ? `Cliente ${String(p.idCliente).slice(0, 8)}` : 'Pedido histórico sin cliente'),
       }));
-      setPedidosActivos([...web, ...locales].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
+      setPedidosActivos(locales.sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
     } catch (err) {
       console.error(err);
-      setPedidosActivos(web);
+      setPedidosActivos([]);
     }
   }
 
   async function avanzarEstado(pedido) {
+    if (!pedido.idCliente) {
+      alert('Este pedido histórico no tiene un cliente asociado. Completa el registro en la base de datos antes de actualizarlo.');
+      return;
+    }
     const siguiente = { Pendiente: 'En cocina', 'En cocina': 'Listo', Listo: 'Entregado' }[pedido.estado];
     if (!siguiente) return;
 
-    if (pedido.origen === 'Web') {
-      actualizarEstadoPedidoWeb(pedido.idPedido, siguiente);
-      setPedidosActivos(prev => prev.map(p => p.idPedido === pedido.idPedido ? { ...p, estado: siguiente } : p));
-    } else {
-      try {
+    try {
         await actualizarPedido(pedido.idPedido, {
           idCliente: pedido.idCliente || (pedido.cliente && pedido.cliente.idCliente),
           idUsuario: pedido.idUsuario || (pedido.usuario && pedido.usuario.idUsuario) || usuario?.idUsuario,
@@ -103,9 +90,9 @@ function Pedidos() {
           })),
         });
         setPedidosActivos(prev => prev.map(p => p.idPedido === pedido.idPedido ? { ...p, estado: siguiente } : p));
-      } catch (e) {
-        alert('Error al actualizar estado: ' + e.message);
-      }
+      window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
+    } catch (e) {
+      alert('Error al actualizar estado: ' + e.message);
     }
   }
 
@@ -132,27 +119,26 @@ function Pedidos() {
       alert('Por favor agrega al menos un producto al pedido.');
       return;
     }
-    if (!idCliente) {
-      alert('Por favor selecciona un cliente.');
+    if (!idCliente && (!clienteNuevo || !nombreClienteNuevo.trim() || !/^\d{9}$/.test(telefonoClienteNuevo))) {
+      alert('Selecciona un cliente o ingresa nombre y teléfono válido para registrarlo.');
       return;
     }
+    if (comprobante === 'Ticket' && (!/^\d{8}$/.test(dniCliente) || !(clienteNuevo ? nombreClienteNuevo.trim() : clientes.find(c => c.idCliente === idCliente)?.nombre))) { alert('El ticket requiere nombre y un DNI de 8 dígitos.'); return; }
+    if (comprobante === 'Factura' && (!/^\d{11}$/.test(rucCliente) || !razonSocialCliente.trim())) { alert('Ingresa una razón social y un RUC válido de 11 dígitos.'); return; }
 
-    let userId = usuario?.idUsuario;
-    if (!userId || userId === '1') {
-      try {
-        const uList = await listarUsuarios();
-        if (Array.isArray(uList) && uList.length > 0) {
-          userId = uList[0].idUsuario;
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
+    const userId = usuario?.idUsuario;
+    if (!userId) { alert('La sesión no contiene un usuario válido. Vuelve a iniciar sesión.'); return; }
 
     setEnviando(true);
     try {
+      let clienteId = idCliente;
+      if (clienteNuevo) {
+        const clienteCreado = await crearCliente({ nombre: nombreClienteNuevo.trim(), telefono: telefonoClienteNuevo });
+        clienteId = clienteCreado?.idCliente;
+        if (!clienteId) throw new Error(clienteCreado?.listMessage?.join(' ') || 'El backend no confirmó el cliente.');
+      }
       const resPedido = await crearPedido({
-        idCliente,
+        idCliente: clienteId,
         idUsuario: userId,
         estado: 'Pendiente',
         detalles: carrito.map(p => ({
@@ -161,31 +147,25 @@ function Pedidos() {
         })),
       });
 
-      if (resPedido && resPedido.idPedido) {
-        try {
-          await crearVenta({
+      if (!resPedido?.idPedido) throw new Error(resPedido?.listMessage?.join(' ') || 'El backend no confirmó el pedido.');
+      if (esCocina) {
+        alert('Pedido registrado. El cobro y el comprobante se registran desde Caja con una cuenta autorizada.');
+        setCarrito([]); cambiarVista('activos'); return;
+      }
+      const venta = await crearVenta({
             idPedido: resPedido.idPedido,
             fechaVenta: new Date().toISOString().split('T')[0],
             total: total,
             metodoPago: metodoPago,
-            estadoPago: 'Pagado',
+            estadoPago: 'PAGADO',
+            tipoComprobante: comprobante.toUpperCase(),
+            ...(comprobante.toUpperCase() === 'TICKET' ? { nombreCliente: clienteNuevo ? nombreClienteNuevo.trim() : clientes.find(c => c.idCliente === clienteId)?.nombre || '', dniCliente } : {}),
+            ...(comprobante.toUpperCase() === 'FACTURA' ? { razonSocialCliente, rucCliente } : {}),
           });
-        } catch (eVenta) {
-          console.warn('Registro de venta automático:', eVenta);
-        }
-      }
+      if (venta?.type === 'error') throw new Error(venta?.listMessage?.join(' ') || 'La venta no fue confirmada.');
 
       alert(`✅ ¡Pedido registrado con éxito!\nTotal: S/ ${total.toFixed(2)}`);
 
-      const movimientosCaja = JSON.parse(localStorage.getItem('movimientos_caja') || '[]');
-      movimientosCaja.push({
-        hora: new Date().toLocaleTimeString('es-PE'),
-        pedido: resPedido?.idPedido || new Date().getTime(),
-        concepto: carrito.map(p => `${p.cantidad}x ${p.nombre}`).join(', '),
-        metodo: metodoPago,
-        monto: total
-      });
-      localStorage.setItem('movimientos_caja', JSON.stringify(movimientosCaja));
       window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
 
       setCarrito([]);
@@ -197,6 +177,7 @@ function Pedidos() {
   }
 
   function cambiarVista(nuevaVista) {
+    if (esCocina && nuevaVista === 'nuevo') return;
     setVista(nuevaVista);
     if (nuevaVista === 'activos') {
       cargarPedidosActivos();
@@ -210,12 +191,11 @@ function Pedidos() {
       </div>
 
       <div className="pedidos-tabs">
-        <span
+        {!esCocina && <span
           className={vista === 'nuevo' ? 'tab activo' : 'tab'}
           onClick={() => cambiarVista('nuevo')}
-        >
-          Nuevo Pedido
-        </span>
+          role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && cambiarVista('nuevo')}
+        >Nuevo Pedido</span>}
         <span
           className={vista === 'activos' ? 'tab activo' : 'tab'}
           onClick={() => cambiarVista('activos')}
@@ -266,8 +246,9 @@ function Pedidos() {
             <div className="form-row">
               <div className="form-field">
                 <label>Cliente</label>
-                <select value={idCliente} onChange={e => setIdCliente(e.target.value)}>
+                <select value={clienteNuevo ? '__nuevo__' : idCliente} onChange={e => { setClienteNuevo(e.target.value === '__nuevo__'); if (e.target.value !== '__nuevo__') setIdCliente(e.target.value); }}>
                   <option value="">Selecciona un cliente</option>
+                  <option value="__nuevo__">+ Registrar cliente</option>
                   {clientes.map(c => (
                     <option key={c.idCliente} value={c.idCliente}>{c.nombre}</option>
                   ))}
@@ -283,6 +264,11 @@ function Pedidos() {
               </div>
             </div>
 
+            {clienteNuevo && <div className="form-row">
+              <div className="form-field"><label htmlFor="nuevo-cliente">Nombre del cliente</label><input id="nuevo-cliente" value={nombreClienteNuevo} onChange={e => setNombreClienteNuevo(e.target.value)} maxLength={100} required /></div>
+              <div className="form-field"><label htmlFor="nuevo-telefono">Teléfono (9 dígitos)</label><input id="nuevo-telefono" value={telefonoClienteNuevo} onChange={e => setTelefonoClienteNuevo(e.target.value.replace(/\D/g, '').slice(0, 9))} inputMode="numeric" maxLength={9} required /></div>
+            </div>}
+
             <div className="form-row">
               <div className="form-field">
                 <label>Medio de Pago</label>
@@ -296,10 +282,14 @@ function Pedidos() {
                 <label>Tipo de Comprobante</label>
                 <select value={comprobante} onChange={e => setComprobante(e.target.value)}>
                   <option>Boleta</option>
+                  <option>Ticket</option>
                   <option>Factura</option>
                 </select>
               </div>
             </div>
+
+            {comprobante === 'Ticket' && <div className="form-field"><label htmlFor="dni-ticket">DNI del cliente</label><input id="dni-ticket" value={dniCliente} onChange={e => setDniCliente(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" maxLength={8} required /></div>}
+            {comprobante === 'Factura' && <div className="form-row"><div className="form-field"><label htmlFor="ruc-factura">RUC (11 dígitos)</label><input id="ruc-factura" value={rucCliente} onChange={e => setRucCliente(e.target.value.replace(/\D/g, '').slice(0, 11))} inputMode="numeric" maxLength={11} required /></div><div className="form-field"><label htmlFor="razon-social">Razón social</label><input id="razon-social" value={razonSocialCliente} onChange={e => setRazonSocialCliente(e.target.value)} maxLength={150} required /></div></div>}
 
             <button className="registrar-btn" onClick={registrarPedido} disabled={enviando}>
               {enviando ? 'Procesando...' : '🍕 Confirmar y Enviar Pedido'}
@@ -349,7 +339,7 @@ function Pedidos() {
                     <td>S/ {Number(p.total || 0).toFixed(2)}</td>
                     <td>
                       {p.estado !== 'Entregado' ? (
-                        <button className="accion-btn" onClick={() => avanzarEstado(p)}>
+                        <button className="accion-btn" onClick={() => avanzarEstado(p)} disabled={!p.idCliente} title={!p.idCliente ? 'El pedido no tiene cliente asociado' : 'Avanzar al siguiente estado'}>
                           Avanzar Estado
                         </button>
                       ) : (

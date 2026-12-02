@@ -1,544 +1,102 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './Inventario.css';
-import {
-  listarInventario,
-  crearInventario,
-  actualizarInventario,
-  eliminarInventario
-} from '../../api/inventario/apiinventario';
+import { listarInventario, crearInventario, actualizarInventario, eliminarInventario } from '../../api/inventario/apiinventario';
 
-const UNIDADES_MEDIDA = ['kg', 'L', 'unid', 'gramos', 'latas', 'paquetes', 'bolsas', 'botellas'];
-
-const insumosInicialesFallback = [
-  { idInventario: '1', nombreInsumo: 'Masa', cantidad: 50, unidadMedida: 'unid', stockMinimo: 10 },
-  { idInventario: '2', nombreInsumo: 'Queso Mozzarella', cantidad: 20, unidadMedida: 'kg', stockMinimo: 3 },
-  { idInventario: '3', nombreInsumo: 'Salsa tomate', cantidad: 15, unidadMedida: 'L', stockMinimo: 2 },
-  { idInventario: '4', nombreInsumo: 'Pepperoni', cantidad: 8, unidadMedida: 'kg', stockMinimo: 1 },
-  { idInventario: '5', nombreInsumo: 'Jamón', cantidad: 10, unidadMedida: 'kg', stockMinimo: 1.5 },
-  { idInventario: '6', nombreInsumo: 'Piña', cantidad: 5, unidadMedida: 'kg', stockMinimo: 1 },
-  { idInventario: '7', nombreInsumo: 'Gaseosas', cantidad: 48, unidadMedida: 'unid', stockMinimo: 12 },
-];
+const vacio = { nombreInsumo: '', cantidad: '', unidadMedida: 'unid', stockMinimo: '' };
+const unidades = ['unid', 'kg', 'g', 'L', 'ml', 'paquetes', 'bolsas', 'botellas', 'latas'];
+const errorDeNegocio = respuesta => respuesta?.type === 'error' ? respuesta.listMessage?.join(' ') || 'La operación no fue aceptada.' : '';
+const datosDe = item => ({
+  id: item.idInventario,
+  nombre: item.nombreInsumo || 'Insumo sin nombre',
+  cantidad: Number(item.cantidad ?? 0),
+  unidad: item.unidadMedida || 'unid',
+  minimo: Number(item.stockMinimo ?? 0),
+});
 
 function Inventario() {
   const [insumos, setInsumos] = useState([]);
   const [cargando, setCargando] = useState(true);
-
-  // Estados del Modal
-  const [modalAbierto, setModalAbierto] = useState(false);
-  const [modoModal, setModoModal] = useState('compra'); // 'compra' | 'nuevo' | 'editar'
   const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState('todos');
+  const [dialogo, setDialogo] = useState('');
+  const [seleccionado, setSeleccionado] = useState(null);
+  const [form, setForm] = useState(vacio);
 
-  // Campos de formulario
-  const [idSeleccionado, setIdSeleccionado] = useState('');
-  const [nombreInsumo, setNombreInsumo] = useState('');
-  const [cantidad, setCantidad] = useState('10');
-  const [unidadMedida, setUnidadMedida] = useState('kg');
-  const [stockMinimo, setStockMinimo] = useState('2');
-  const [costoCompra, setCostoCompra] = useState('');
-  const [proveedor, setProveedor] = useState('');
-
-  const cargar = async () => {
-    setCargando(true);
+  const cargar = useCallback(async () => {
+    setCargando(true); setError('');
     try {
-      const data = await listarInventario();
-      if (Array.isArray(data) && data.length > 0) {
-        setInsumos(data);
-      } else {
-        // Inicializar insumos base si el inventario está vacío
-        for (const insumo of insumosInicialesFallback) {
-          try {
-            await crearInventario({
-              nombreInsumo: insumo.nombreInsumo,
-              cantidad: insumo.cantidad,
-              unidadMedida: insumo.unidadMedida,
-              stockMinimo: insumo.stockMinimo,
-            });
-          } catch (e) {
-            console.error('Error inicializando insumo:', e);
-          }
-        }
-        const dataRecheck = await listarInventario();
-        setInsumos(Array.isArray(dataRecheck) && dataRecheck.length > 0 ? dataRecheck : insumosInicialesFallback);
-      }
-    } catch (err) {
-      console.error('Error cargando inventario:', err);
-      setInsumos(insumosInicialesFallback);
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      const datos = await listarInventario();
+      setInsumos(Array.isArray(datos) ? datos : []);
+    } catch (e) { setError(e.message || 'No se pudo cargar el inventario.'); }
+    finally { setCargando(false); }
   }, []);
+  useEffect(() => { cargar(); }, [cargar]);
 
-  const abrirModalCompra = (insumoPreseleccionado = null) => {
-    setModoModal('compra');
-    if (insumoPreseleccionado) {
-      setIdSeleccionado(insumoPreseleccionado.idInventario || insumoPreseleccionado.id);
-    } else if (insumos.length > 0) {
-      setIdSeleccionado(insumos[0].idInventario || insumos[0].id);
-    }
-    setCantidad('10');
-    setCostoCompra('');
-    setProveedor('');
-    setModalAbierto(true);
-  };
-
-  const abrirModalNuevo = () => {
-    setModoModal('nuevo');
-    setIdSeleccionado('');
-    setNombreInsumo('');
-    setCantidad('10');
-    setUnidadMedida('kg');
-    setStockMinimo('2');
-    setCostoCompra('');
-    setProveedor('');
-    setModalAbierto(true);
-  };
-
-  const abrirModalEditar = (insumo) => {
-    setModoModal('editar');
-    setIdSeleccionado(insumo.idInventario || insumo.id);
-    setNombreInsumo(insumo.nombreInsumo || insumo.nombre || '');
-    setCantidad(String(insumo.cantidad ?? insumo.stock ?? '0'));
-    setUnidadMedida(insumo.unidadMedida || insumo.unidad || 'kg');
-    setStockMinimo(String(insumo.stockMinimo ?? insumo.minimo ?? '1'));
-    setModalAbierto(true);
-  };
-
-  const cerrarModal = () => {
-    setModalAbierto(false);
-  };
-
-  const insumoSeleccionadoObj = insumos.find(i => (i.idInventario || i.id) === idSeleccionado);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setGuardando(true);
-
-    try {
-      if (modoModal === 'compra') {
-        if (!insumoSeleccionadoObj) {
-          alert('Por favor selecciona un insumo para reabastecer.');
-          setGuardando(false);
-          return;
-        }
-        const cantToAdd = parseFloat(cantidad);
-        if (isNaN(cantToAdd) || cantToAdd <= 0) {
-          alert('Por favor ingresa una cantidad válida.');
-          setGuardando(false);
-          return;
-        }
-
-        const stockActual = Number(insumoSeleccionadoObj.cantidad ?? insumoSeleccionadoObj.stock ?? 0);
-        const nuevaCantidad = stockActual + cantToAdd;
-
-        await actualizarInventario(insumoSeleccionadoObj.idInventario || insumoSeleccionadoObj.id, {
-          nombreInsumo: insumoSeleccionadoObj.nombreInsumo || insumoSeleccionadoObj.nombre,
-          cantidad: nuevaCantidad,
-          unidadMedida: insumoSeleccionadoObj.unidadMedida || insumoSeleccionadoObj.unidad || 'kg',
-          stockMinimo: insumoSeleccionadoObj.stockMinimo ?? insumoSeleccionadoObj.minimo ?? 0,
-        });
-
-        alert(`Compra registrada exitosamente: +${cantToAdd} ${insumoSeleccionadoObj.unidadMedida || 'unid'} de ${insumoSeleccionadoObj.nombreInsumo || insumoSeleccionadoObj.nombre}.`);
-      } else if (modoModal === 'nuevo') {
-        if (!nombreInsumo.trim()) {
-          alert('Por favor escribe el nombre del insumo.');
-          setGuardando(false);
-          return;
-        }
-        const cantNum = parseFloat(cantidad);
-        const minNum = parseFloat(stockMinimo);
-
-        await crearInventario({
-          nombreInsumo: nombreInsumo.trim(),
-          cantidad: isNaN(cantNum) ? 0 : cantNum,
-          unidadMedida: unidadMedida || 'kg',
-          stockMinimo: isNaN(minNum) ? 0 : minNum,
-        });
-
-        alert(`Insumo "${nombreInsumo.trim()}" agregado exitosamente al inventario.`);
-      } else if (modoModal === 'editar') {
-        if (!idSeleccionado) return;
-        const cantNum = parseFloat(cantidad);
-        const minNum = parseFloat(stockMinimo);
-
-        await actualizarInventario(idSeleccionado, {
-          nombreInsumo: nombreInsumo.trim(),
-          cantidad: isNaN(cantNum) ? 0 : cantNum,
-          unidadMedida: unidadMedida || 'kg',
-          stockMinimo: isNaN(minNum) ? 0 : minNum,
-        });
-
-        alert(`Insumo "${nombreInsumo.trim()}" actualizado correctamente.`);
-      }
-
-      cerrarModal();
-      await cargar();
-    } catch (err) {
-      alert('Error al procesar la solicitud: ' + err.message);
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const handleEliminar = async (idInventario, nombre) => {
-    if (!window.confirm(`¿Seguro que deseas eliminar "${nombre}" del inventario?`)) return;
-    try {
-      await eliminarInventario(idInventario);
-      alert('Insumo eliminado.');
-      cargar();
-    } catch (e) {
-      alert('Error al eliminar insumo: ' + e.message);
-    }
-  };
-
-  const insumosCriticos = insumos.filter(i => {
-    const stock = Number(i.cantidad ?? i.stock ?? 0);
-    const minimo = Number(i.stockMinimo ?? i.minimo ?? 0);
-    return stock <= minimo;
+  const filas = useMemo(() => insumos.map(datosDe), [insumos]);
+  const criticos = filas.filter(i => i.cantidad <= i.minimo);
+  const filtrados = filas.filter(i => {
+    const coincideTexto = i.nombre.toLowerCase().includes(busqueda.trim().toLowerCase());
+    return coincideTexto && (filtro === 'todos' || (filtro === 'criticos' ? i.cantidad <= i.minimo : i.cantidad > i.minimo));
   });
 
-  return (
-    <div className="inventario-page">
-      <div className="inventario-header">
-        <div>
-          <h1>Control de Inventario</h1>
-          <p className="inventario-subtitulo">
-            Gestión y control de insumos, abastecimiento y stock en tiempo real.
-          </p>
-        </div>
-      </div>
+  function abrirNuevo() { setSeleccionado(null); setForm(vacio); setError(''); setDialogo('nuevo'); }
+  function abrirEdicion(item) { setSeleccionado(item); setForm({ nombreInsumo: item.nombre, cantidad: String(item.cantidad), unidadMedida: item.unidad, stockMinimo: String(item.minimo) }); setError(''); setDialogo('editar'); }
+  function abrirAjuste(item) { setSeleccionado(item); setForm({ ...vacio, unidadMedida: item.unidad }); setError(''); setDialogo('ajustar'); }
+  function cerrarDialogo() { if (!guardando) { setDialogo(''); setError(''); } }
 
-      {/* Tarjetas de Estadísticas */}
-      <section className="inventario-stats-grid">
-        <div className="inv-stat-card">
-          <div className="inv-stat-info">
-            <span className="inv-stat-label">Total de Insumos</span>
-            <span className="inv-stat-value">{insumos.length}</span>
-          </div>
-          <span className="inv-stat-icon">📦</span>
-        </div>
+  async function guardar(event) {
+    event.preventDefault(); setError('');
+    const cantidad = Number(form.cantidad);
+    const minimo = Number(form.stockMinimo);
+    if (!Number.isInteger(cantidad) || cantidad < 0 || (dialogo === 'ajustar' && cantidad < 1)) { setError('Ingresa una cantidad entera válida.'); return; }
+    if (dialogo !== 'ajustar' && (!form.nombreInsumo.trim() || !Number.isInteger(minimo) || minimo < 0)) { setError('Completa el nombre, la cantidad y un stock mínimo entero válido.'); return; }
+    setGuardando(true);
+    try {
+      let respuesta;
+      if (dialogo === 'nuevo') respuesta = await crearInventario({ ...form, nombreInsumo: form.nombreInsumo.trim(), cantidad, stockMinimo: minimo });
+      if (dialogo === 'editar') respuesta = await actualizarInventario(seleccionado.id, { ...form, nombreInsumo: form.nombreInsumo.trim(), cantidad, stockMinimo: minimo });
+      if (dialogo === 'ajustar') respuesta = await actualizarInventario(seleccionado.id, { nombreInsumo: seleccionado.nombre, cantidad: seleccionado.cantidad + cantidad, unidadMedida: seleccionado.unidad, stockMinimo: seleccionado.minimo });
+      if (!respuesta?.idInventario) throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó el cambio de inventario.');
+      const mensaje = errorDeNegocio(respuesta); if (mensaje) throw new Error(mensaje);
+      setDialogo(''); setAviso(dialogo === 'nuevo' ? 'Insumo creado.' : dialogo === 'editar' ? 'Datos del insumo actualizados.' : 'Existencia actualizada.');
+      await cargar();
+    } catch (e) { setError(e.message || 'No se pudo guardar el insumo.'); }
+    finally { setGuardando(false); }
+  }
 
-        <div className="inv-stat-card alerta">
-          <div className="inv-stat-info">
-            <span className="inv-stat-label">Stock Crítico</span>
-            <span className="inv-stat-value rojo">{insumosCriticos.length}</span>
-          </div>
-          <span className="inv-stat-icon">⚠️</span>
-        </div>
+  async function eliminar(item) {
+    if (!window.confirm(`¿Eliminar “${item.nombre}” del inventario?`)) return;
+    setError('');
+    try { await eliminarInventario(item.id); setAviso('Insumo eliminado.'); await cargar(); }
+    catch (e) { setError(e.message || 'No se pudo eliminar el insumo.'); }
+  }
 
-        <div className="inv-stat-card ok">
-          <div className="inv-stat-info">
-            <span className="inv-stat-label">Stock Saludable</span>
-            <span className="inv-stat-value verde">{insumos.length - insumosCriticos.length}</span>
-          </div>
-          <span className="inv-stat-icon">✅</span>
-        </div>
-      </section>
+  return <main className="inventario-page">
+    <header className="inv-page-heading"><div><p className="inv-eyebrow">OPERACIONES · EXISTENCIAS</p><h1>Inventario</h1><p>Controla insumos y recibe avisos cuando el stock llega al mínimo.</p></div><div className="inv-heading-actions"><button className="inv-secondary-button" type="button" onClick={cargar} disabled={cargando}>Actualizar</button><button className="inv-primary-button" type="button" onClick={abrirNuevo}>＋ Nuevo insumo</button></div></header>
+    {error && !dialogo && <div className="inv-alert inv-alert-error" role="alert">{error}</div>}
+    {aviso && <div className="inv-alert inv-alert-success" role="status">{aviso}<button type="button" aria-label="Cerrar aviso" onClick={() => setAviso('')}>×</button></div>}
 
-      {/* Tabla Principal */}
-      <section className="inventario-card">
-        <div className="inventario-top">
-          <div>
-            <h3>Insumos y Materia Prima</h3>
-            <span className="inv-bd-badge">Inventario General</span>
-          </div>
-          <div className="inv-btn-group">
-            <button className="btn-compra-rapida" onClick={() => abrirModalCompra()}>
-              🛒 Registrar Compra
-            </button>
-            <button className="btn-nuevo-insumo" onClick={abrirModalNuevo}>
-              + Nuevo Insumo
-            </button>
-          </div>
-        </div>
+    <section className="inv-metrics" aria-label="Resumen de inventario">
+      <article className="inv-metric"><span className="inv-metric-icon">▦</span><div><span className="inv-metric-label">Insumos registrados</span><strong>{cargando ? '—' : filas.length}</strong></div></article>
+      <article className="inv-metric inv-metric-warning"><span className="inv-metric-icon">!</span><div><span className="inv-metric-label">Requieren reposición</span><strong>{cargando ? '—' : criticos.length}</strong></div></article>
+      <article className="inv-metric inv-metric-ok"><span className="inv-metric-icon">✓</span><div><span className="inv-metric-label">Sobre el mínimo</span><strong>{cargando ? '—' : filas.length - criticos.length}</strong></div></article>
+    </section>
 
-        {cargando ? (
-          <p style={{ padding: '30px', textAlign: 'center', color: '#888' }}>
-            Cargando inventario...
-          </p>
-        ) : (
-          <div className="table-responsive">
-            <table className="inventario-table">
-              <thead>
-                <tr>
-                  <th>INSUMO</th>
-                  <th>STOCK ACTUAL</th>
-                  <th>UNIDAD</th>
-                  <th>STOCK MÍNIMO</th>
-                  <th>ESTADO</th>
-                  <th>ACCIONES</th>
-                </tr>
-              </thead>
-              <tbody>
-                {insumos.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '30px', color: '#888' }}>
-                      No hay insumos registrados. Haz clic en <strong>+ Nuevo Insumo</strong>.
-                    </td>
-                  </tr>
-                ) : (
-                  insumos.map(i => {
-                    const nombre = i.nombreInsumo || i.nombre;
-                    const stock = Number(i.cantidad ?? i.stock ?? 0);
-                    const unidad = i.unidadMedida || i.unidad;
-                    const minimo = Number(i.stockMinimo ?? i.minimo ?? 0);
-                    const critico = stock <= minimo;
-                    const id = i.idInventario || i.id;
+    <section className="inv-panel">
+      <div className="inv-panel-heading"><div><h2>Insumos</h2><p>{filtrados.length} de {filas.length} registros</p></div><span className="inv-live-tag"><i /> Sincronizado con el servidor</span></div>
+      <div className="inv-toolbar"><label className="inv-search"><span aria-hidden="true">⌕</span><input type="search" value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar insumo…" aria-label="Buscar insumo" /></label><div className="inv-filter" role="group" aria-label="Filtrar inventario"><button type="button" className={filtro === 'todos' ? 'selected' : ''} onClick={() => setFiltro('todos')}>Todos</button><button type="button" className={filtro === 'criticos' ? 'selected' : ''} onClick={() => setFiltro('criticos')}>Stock crítico <span>{criticos.length}</span></button><button type="button" className={filtro === 'ok' ? 'selected' : ''} onClick={() => setFiltro('ok')}>En nivel</button></div></div>
+      {cargando ? <div className="inv-empty"><span className="inv-spinner" />Cargando inventario…</div> : error ? <div className="inv-empty"><p>No se pudo consultar el inventario.</p><button className="inv-secondary-button" type="button" onClick={cargar}>Reintentar</button></div> : filtrados.length === 0 ? <div className="inv-empty"><span className="inv-empty-icon">⌕</span><strong>{filas.length ? 'No encontramos insumos' : 'Aún no hay insumos'}</strong><p>{filas.length ? 'Prueba otra búsqueda o cambia el filtro.' : 'Agrega el primer insumo para empezar a controlar las existencias.'}</p>{!filas.length && <button className="inv-primary-button" type="button" onClick={abrirNuevo}>＋ Crear primer insumo</button>}</div> : <div className="inv-table-wrap"><table className="inv-table"><thead><tr><th>INSUMO</th><th>EXISTENCIA</th><th>STOCK MÍNIMO</th><th>ESTADO</th><th className="inv-actions-head">ACCIONES</th></tr></thead><tbody>{filtrados.map(item => { const critico = item.cantidad <= item.minimo; return <tr key={item.id}><td><div className="inv-name-cell"><span className="inv-item-mark">{item.nombre.slice(0, 1).toUpperCase()}</span><strong>{item.nombre}</strong></div></td><td><strong className={critico ? 'inv-quantity-critical' : 'inv-quantity'}>{item.cantidad}</strong><span className="inv-unit"> {item.unidad}</span></td><td>{item.minimo} <span className="inv-unit">{item.unidad}</span></td><td><span className={`inv-status ${critico ? 'critical' : 'normal'}`}><i />{critico ? 'Reponer' : 'En nivel'}</span></td><td><div className="inv-row-actions"><button type="button" onClick={() => abrirAjuste(item)}>＋ Ajustar stock</button><button type="button" className="inv-icon-action" aria-label={`Editar ${item.nombre}`} title="Editar insumo" onClick={() => abrirEdicion(item)}>✎</button><button type="button" className="inv-icon-action danger" aria-label={`Eliminar ${item.nombre}`} title="Eliminar insumo" onClick={() => eliminar(item)}>⌫</button></div></td></tr>; })}</tbody></table></div>}
+      <p className="inv-footnote">Los ajustes modifican la existencia actual. El backend todavía no registra movimientos, costos ni proveedores.</p>
+    </section>
 
-                    return (
-                      <tr key={id} className={critico ? 'fila-critica' : ''}>
-                        <td className="insumo-nombre">
-                          <strong>{nombre}</strong>
-                        </td>
-                        <td className={critico ? 'stock-critico' : 'stock-ok'}>
-                          {stock}
-                        </td>
-                        <td>
-                          <span className="unidad-tag">{unidad}</span>
-                        </td>
-                        <td>{minimo}</td>
-                        <td>
-                          <span className={`estado-pill ${critico ? 'critico' : 'ok'}`}>
-                            {critico ? '⚠️ Crítico' : '✓ Normal'}
-                          </span>
-                        </td>
-                        <td className="acciones-td">
-                          <button
-                            className="btn-accion-reabastecer"
-                            onClick={() => abrirModalCompra(i)}
-                            title="Registrar compra / sumar stock"
-                          >
-                            ➕ Reabastecer
-                          </button>
-                          <button
-                            className="btn-accion-editar"
-                            onClick={() => abrirModalEditar(i)}
-                            title="Editar insumo"
-                          >
-                            ✏️
-                          </button>
-                          <button
-                            className="btn-accion-eliminar"
-                            onClick={() => handleEliminar(id, nombre)}
-                            title="Eliminar insumo"
-                          >
-                            🗑️
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <p className="inventario-nota">
-          ✓ Los insumos se actualizan en tiempo real con las operaciones del restaurante.
-        </p>
-      </section>
-
-      {/* MODAL FORMULARIO DE COMPRA / INSUMO */}
-      {modalAbierto && (
-        <div className="modal-overlay" onClick={cerrarModal}>
-          <div className="modal-content inv-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <div>
-                <h2>
-                  {modoModal === 'compra' && '🛒 Registrar Compra / Reabastecimiento'}
-                  {modoModal === 'nuevo' && '📦 Registrar Nuevo Insumo'}
-                  {modoModal === 'editar' && '✏️ Editar Insumo'}
-                </h2>
-                <p className="modal-sub">
-                  {modoModal === 'compra' && 'Ingresa la cantidad comprada para sumar al stock disponible.'}
-                  {modoModal === 'nuevo' && 'Registra un nuevo insumo con su unidad de medida y alerta mínima.'}
-                  {modoModal === 'editar' && 'Modifica los datos del insumo seleccionado.'}
-                </p>
-              </div>
-              <button className="modal-close" onClick={cerrarModal}>✕</button>
-            </div>
-
-            {/* Pestañas de modo si no es edición */}
-            {modoModal !== 'editar' && (
-              <div className="inv-modal-tabs">
-                <button
-                  type="button"
-                  className={`inv-tab-btn ${modoModal === 'compra' ? 'activo' : ''}`}
-                  onClick={() => setModoModal('compra')}
-                >
-                  🛒 Reabastecer Insumo
-                </button>
-                <button
-                  type="button"
-                  className={`inv-tab-btn ${modoModal === 'nuevo' ? 'activo' : ''}`}
-                  onClick={() => setModoModal('nuevo')}
-                >
-                  ➕ Nuevo Insumo
-                </button>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="modal-form">
-              {/* MODO COMPRA */}
-              {modoModal === 'compra' && (
-                <>
-                  <div className="form-group">
-                    <label>Insumo a Reabastecer *</label>
-                    <select
-                      value={idSeleccionado}
-                      onChange={e => setIdSeleccionado(e.target.value)}
-                      required
-                    >
-                      {insumos.map(ins => (
-                        <option key={ins.idInventario || ins.id} value={ins.idInventario || ins.id}>
-                          {ins.nombreInsumo || ins.nombre} (Stock actual: {ins.cantidad ?? ins.stock ?? 0} {ins.unidadMedida || ins.unidad})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-row-2">
-                    <div className="form-group">
-                      <label>Cantidad Comprada *</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0.1"
-                        required
-                        placeholder="Ej: 10"
-                        value={cantidad}
-                        onChange={e => setCantidad(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Costo Total S/ (Opcional)</label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        placeholder="Ej: 45.00"
-                        value={costoCompra}
-                        onChange={e => setCostoCompra(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Proveedor / Observación (Opcional)</label>
-                    <input
-                      type="text"
-                      placeholder="Ej: Distribuidora Los Andes"
-                      value={proveedor}
-                      onChange={e => setProveedor(e.target.value)}
-                    />
-                  </div>
-
-                  {insumoSeleccionadoObj && (
-                    <div className="calculo-box">
-                      <div className="calc-row">
-                        <span>Stock Actual:</span>
-                        <strong>{insumoSeleccionadoObj.cantidad ?? insumoSeleccionadoObj.stock ?? 0} {insumoSeleccionadoObj.unidadMedida || 'unid'}</strong>
-                      </div>
-                      <div className="calc-row">
-                        <span>Cantidad a Sumar:</span>
-                        <strong style={{ color: '#2e7d32' }}>+{parseFloat(cantidad) || 0} {insumoSeleccionadoObj.unidadMedida || 'unid'}</strong>
-                      </div>
-                      <div className="calc-total">
-                        <span>Nuevo Stock Total:</span>
-                        <span className="calc-total-valor">
-                          {(Number(insumoSeleccionadoObj.cantidad ?? insumoSeleccionadoObj.stock ?? 0) + (parseFloat(cantidad) || 0)).toFixed(1)} {insumoSeleccionadoObj.unidadMedida || 'unid'}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {/* MODO NUEVO / EDITAR */}
-              {(modoModal === 'nuevo' || modoModal === 'editar') && (
-                <>
-                  <div className="form-group">
-                    <label>Nombre del Insumo *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej: Queso Gouda, Harina Especial, Champiñones"
-                      value={nombreInsumo}
-                      onChange={e => setNombreInsumo(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="form-row-2">
-                    <div className="form-group">
-                      <label>{modoModal === 'editar' ? 'Stock Actual' : 'Cantidad Inicial'} *</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        required
-                        placeholder="Ej: 20"
-                        value={cantidad}
-                        onChange={e => setCantidad(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Unidad de Medida *</label>
-                      <select
-                        value={unidadMedida}
-                        onChange={e => setUnidadMedida(e.target.value)}
-                        required
-                      >
-                        {UNIDADES_MEDIDA.map(u => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Stock Mínimo de Alerta *</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      required
-                      placeholder="Ej: 3"
-                      value={stockMinimo}
-                      onChange={e => setStockMinimo(e.target.value)}
-                    />
-                    <span className="input-hint">
-                      Se mostrará alerta si el stock baja de este límite.
-                    </span>
-                  </div>
-                </>
-              )}
-
-              <div className="modal-actions">
-                <button type="button" className="btn-cancelar" onClick={cerrarModal} disabled={guardando}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-guardar" disabled={guardando}>
-                  {guardando
-                    ? 'Procesando...'
-                    : modoModal === 'compra'
-                    ? 'Confirmar Compra'
-                    : modoModal === 'nuevo'
-                    ? 'Guardar Insumo'
-                    : 'Actualizar Insumo'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    {dialogo && <div className="inv-dialog-backdrop" onMouseDown={e => e.target === e.currentTarget && cerrarDialogo()}><section className="inv-dialog" role="dialog" aria-modal="true" aria-labelledby="inv-dialog-title"><header><div><p className="inv-eyebrow">INVENTARIO</p><h2 id="inv-dialog-title">{dialogo === 'nuevo' ? 'Nuevo insumo' : dialogo === 'editar' ? 'Editar insumo' : 'Ajustar existencia'}</h2><p>{dialogo === 'ajustar' ? `Existencia actual: ${seleccionado.cantidad} ${seleccionado.unidad}. Ingresa las unidades que vas a sumar.` : 'Completa los datos que se guardarán en el inventario.'}</p></div><button type="button" className="inv-dialog-close" aria-label="Cerrar" onClick={cerrarDialogo}>×</button></header><form onSubmit={guardar}>
+      {dialogo === 'ajustar' ? <label className="inv-field">Cantidad a sumar<input type="number" min="1" step="1" inputMode="numeric" autoFocus value={form.cantidad} onChange={e => setForm({ ...form, cantidad: e.target.value })} required /><small>El nuevo total será {seleccionado.cantidad + (Number(form.cantidad) || 0)} {seleccionado.unidad}.</small></label> : <><label className="inv-field">Nombre del insumo<input autoFocus value={form.nombreInsumo} onChange={e => setForm({ ...form, nombreInsumo: e.target.value })} maxLength={100} placeholder="Ej. Harina, mozzarella…" required /></label><div className="inv-form-grid"><label className="inv-field">{dialogo === 'nuevo' ? 'Existencia inicial' : 'Existencia actual'}<input type="number" min="0" step="1" inputMode="numeric" value={form.cantidad} onChange={e => setForm({ ...form, cantidad: e.target.value })} required /></label><label className="inv-field">Unidad<select value={form.unidadMedida} onChange={e => setForm({ ...form, unidadMedida: e.target.value })}>{unidades.map(u => <option key={u}>{u}</option>)}</select></label></div><label className="inv-field">Avisar cuando llegue a<input type="number" min="0" step="1" inputMode="numeric" value={form.stockMinimo} onChange={e => setForm({ ...form, stockMinimo: e.target.value })} required /><small>Cuando la existencia sea igual o menor, aparecerá como “Reponer”.</small></label></>}
+      {error && <div className="inv-alert inv-alert-error" role="alert">{error}</div>}<footer><button className="inv-secondary-button" type="button" onClick={cerrarDialogo} disabled={guardando}>Cancelar</button><button className="inv-primary-button" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : dialogo === 'nuevo' ? 'Crear insumo' : dialogo === 'editar' ? 'Guardar cambios' : 'Actualizar existencia'}</button></footer>
+    </form></section></div>}
+  </main>;
 }
 
 export default Inventario;

@@ -1,70 +1,27 @@
-# Getting Started with Create React App
+# Focarela Frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Panel de operación y catálogo web para el backend Spring Boot de Focarela.
 
-## Available Scripts
+## Desarrollo
 
-In the project directory, you can run:
+1. Inicia MySQL y ejecuta el esquema raíz `data-base.sql` si la base todavía no existe. Ese archivo ya crea `comprobante_pago`.
+2. Configura el backend con `FOCARELA_JWT_SECRET` (secreto aleatorio de al menos 32 bytes), `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` y `FOCARELA_ALLOWED_ORIGINS` (lista de orígenes separada por comas; no uses `*`).
+3. Asegúrate de que exista un usuario activo con rol `ADMIN` o `ADMINISTRADOR`. El alta y administración de usuarios requieren un administrador autenticado.
+4. Copia `.env.example` a `.env.local` y ajusta `REACT_APP_API_URL` si el backend no usa `http://localhost:8080`.
+5. Ejecuta `npm install` y `npm start`.
 
-### `npm start`
+La especificación de endpoints y esquemas está en `../backfocarela/src/main/resources/static/openapi.yaml`. Los servicios de `src/api` usan esa API; `src/api/axiosClient.js` añade el JWT, serializa parámetros y normaliza errores HTTP.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Autenticación y permisos
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+El inicio de sesión usa `POST /usuario/login`. El navegador conserva el JWT solo en `sessionStorage` y lo elimina al vencer o recibir un 401. El backend aplica la autorización por rol en cada solicitud; la navegación del frontend solo refleja esos mismos permisos.
 
-### `npm test`
+El backend protege productos, categorías, clientes y pedidos con JWT, por lo que el catálogo web también requiere una cuenta autorizada para consultar y registrar pedidos. La API actual no incluye endpoints públicos de catálogo ni de pedidos.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Scripts
 
-### `npm run build`
+- `npm start`: servidor local de desarrollo.
+- `npm run build`: compilación de producción.
+- `npm test`: pruebas de Create React App.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Los comprobantes internos se consultan y descargan mediante los endpoints `/comprobante`. La integración actual no transmite comprobantes a SUNAT.

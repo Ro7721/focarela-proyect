@@ -2,20 +2,20 @@ import React from 'react';
 import './Sidebar.css';
 import logoFocarela from '../assets/logo_focarela.png';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faHome, faCoffee, faBox, faChartLine, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faHome, faCoffee, faBox, faChartLine, faUser, faReceipt, faSignOutAlt } from '@fortawesome/free-solid-svg-icons';
 const menuItems = [
-  { icon: <FontAwesomeIcon icon={faHome} />, label: 'Dashboard' },
+  { icon: <FontAwesomeIcon icon={faHome} />, label: 'Dashboard', roles: ['ADMIN', 'CAJERO', 'COCINA'] },
   { icon: <FontAwesomeIcon icon={faCoffee} />, label: 'Pedidos' },
-  { icon: <FontAwesomeIcon icon={faBox} />, label: 'Caja' },
-  { icon: <FontAwesomeIcon icon={faChartLine} />, label: 'Inventario' },
-  { icon: <FontAwesomeIcon icon={faUser} />, label: 'Gastos' },
-  { icon: <FontAwesomeIcon icon={faUser} />, label: 'Web Admin' },
-  { icon: <FontAwesomeIcon icon={faChartLine} />, label: 'Reportes' },
-  { icon: <FontAwesomeIcon icon={faUser} />, label: 'SUNAT / Interno' },
-  { icon: <FontAwesomeIcon icon={faUser} />, label: 'Usuarios' },
+  { icon: <FontAwesomeIcon icon={faBox} />, label: 'Caja', roles: ['ADMIN', 'CAJERO'] },
+  { icon: <FontAwesomeIcon icon={faChartLine} />, label: 'Inventario', roles: ['ADMIN'] },
+  { icon: <FontAwesomeIcon icon={faUser} />, label: 'Gastos', roles: ['ADMIN'] },
+  { icon: <FontAwesomeIcon icon={faBox} />, label: 'Web Admin', roles: ['ADMIN'] },
+  { icon: <FontAwesomeIcon icon={faChartLine} />, label: 'Reportes', roles: ['ADMIN'] },
+  { icon: <FontAwesomeIcon icon={faReceipt} />, label: 'Comprobantes', roles: ['ADMIN', 'CAJERO'] },
+  { icon: <FontAwesomeIcon icon={faUser} />, label: 'Usuarios', roles: ['ADMIN'] },
 ];
 
-function Sidebar({ activo, onCambiarPagina }) {
+function Sidebar({ activo, onCambiarPagina, rol = 'ADMIN', usuario, onCerrarSesion }) {
   return (
     <div className="sidebar">
       <div className="sidebar-logo">
@@ -23,11 +23,14 @@ function Sidebar({ activo, onCambiarPagina }) {
         <span className="sidebar-logo-text">FOCARELA</span>
       </div>
       <div className="sidebar-menu">
-        {menuItems.map(item => (
+        {menuItems.filter(item => !item.roles || item.roles.includes(rol)).map(item => (
           <div
             key={item.label}
             className={`sidebar-item ${activo === item.label ? 'activo' : ''}`}
             onClick={() => onCambiarPagina(item.label)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={event => event.key === 'Enter' && onCambiarPagina(item.label)}
           >
             <span className="sidebar-icon">{item.icon}</span>
             {item.label}
@@ -35,7 +38,9 @@ function Sidebar({ activo, onCambiarPagina }) {
         ))}
       </div>
 
-      <div className="sidebar-footer">v1.0 • Abancay, Perú</div>
+      <div className="sidebar-account"><span className="sidebar-account-name">{usuario?.nombreCompleto || usuario?.nombre || 'Usuario'}</span><span className="sidebar-account-role">{rol}</span></div>
+      <button type="button" className="sidebar-logout" onClick={onCerrarSesion}><FontAwesomeIcon icon={faSignOutAlt} /> Cerrar sesión</button>
+      <div className="sidebar-footer">Focarela · Abancay, Perú</div>
     </div>
   );
 }

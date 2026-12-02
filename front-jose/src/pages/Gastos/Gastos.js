@@ -11,8 +11,6 @@ import {
   crearCategoriaGasto
 } from '../../api/categoriagasto/apicategoriagasto';
 
-const tiposDefault = ['Agua', 'Luz', 'Alquiler', 'Ingredientes', 'Otro'];
-
 function Gastos() {
   const [gastos, setGastos] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -22,21 +20,14 @@ function Gastos() {
   const [descripcion, setDescripcion] = useState('');
   const [editandoId, setEditandoId] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const [categoriaModal, setCategoriaModal] = useState(false);
+  const [nombreCategoria, setNombreCategoria] = useState('');
+  const [guardando, setGuardando] = useState(false);
 
   const cargarDatos = async () => {
     setCargando(true);
     try {
-      let cats = await listarCategoriasGasto();
-      if (!Array.isArray(cats) || cats.length === 0) {
-        for (const t of tiposDefault) {
-          try {
-            await crearCategoriaGasto({ nombre: t, descripcion: `Gastos de ${t}` });
-          } catch (e) {
-            console.error('Error inicializando categoría gasto:', e);
-          }
-        }
-        cats = await listarCategoriasGasto();
-      }
+      const cats = await listarCategoriasGasto();
       setCategorias(Array.isArray(cats) ? cats : []);
       if (Array.isArray(cats) && cats.length > 0 && !categoriaSeleccionada) {
         setCategoriaSeleccionada(cats[0].idCategoriaGasto);
@@ -64,8 +55,10 @@ function Gastos() {
     return acc;
   }, {});
 
-  const guardarGasto = async () => {
-    if (!fecha || !monto) {
+  const guardarGasto = async (event) => {
+    event?.preventDefault();
+    const montoNum = Number(monto);
+    if (!fecha || !Number.isFinite(montoNum) || montoNum <= 0) {
       alert('Por favor completa al menos la fecha y el monto.');
       return;
     }
@@ -77,11 +70,12 @@ function Gastos() {
 
     const payload = {
       idCategoriaGasto: catId,
-      monto: parseFloat(monto),
+      monto: montoNum,
       fecha: fecha,
       descripcion: descripcion || '-',
     };
 
+    setGuardando(true);
     try {
       if (editandoId) {
         await actualizarGasto(editandoId, payload);
@@ -97,15 +91,16 @@ function Gastos() {
       cargarDatos();
     } catch (e) {
       alert('Error al guardar gasto: ' + e.message);
-    }
+    } finally { setGuardando(false); }
   };
 
   const agregarTipo = async () => {
-    const nombre = window.prompt('Nombre del nuevo tipo de gasto:')?.trim();
+    const nombre = nombreCategoria.trim();
     if (nombre) {
       try {
         const nueva = await crearCategoriaGasto({ nombre, descripcion: `Categoría ${nombre}` });
-        alert(`Categoría "${nombre}" agregada.`);
+        if (nueva?.type === 'error') throw new Error(nueva.listMessage?.join(' ') || 'No se pudo crear la categoría.');
+        setCategoriaModal(false); setNombreCategoria('');
         await cargarDatos();
         if (nueva && nueva.idCategoriaGasto) {
           setCategoriaSeleccionada(nueva.idCategoriaGasto);
@@ -143,13 +138,13 @@ function Gastos() {
       </div>
 
       <section className="gastos-grid">
-        <div className="gastos-card">
+        <form className="gastos-card" onSubmit={guardarGasto}>
           <h3>Registrar Gasto</h3>
 
           <div className="form-row">
             <div className="form-field">
               <label>Fecha</label>
-              <input type="date" value={fecha} onChange={e => setFecha(e.target.value)} />
+              <input type="date" value={fecha} onChange={e => setFecha(e.target.value)} required />
             </div>
             <div className="form-field tipo-field">
               <label>Categoría de Gasto</label>
@@ -157,6 +152,7 @@ function Gastos() {
                 <select
                   value={categoriaSeleccionada}
                   onChange={e => setCategoriaSeleccionada(e.target.value)}
+                  required
                 >
                   {categorias.map(t => (
                     <option key={t.idCategoriaGasto} value={t.idCategoriaGasto}>
@@ -164,7 +160,7 @@ function Gastos() {
                     </option>
                   ))}
                 </select>
-                <button type="button" className="add-tipo-btn" title="Agregar categoría" onClick={agregarTipo}>+</button>
+                <button type="button" className="add-tipo-btn" title="Agregar categoría" onClick={() => setCategoriaModal(true)}>+</button>
               </div>
             </div>
           </div>
@@ -175,8 +171,11 @@ function Gastos() {
               <input
                 type="number"
                 placeholder="0.00"
+                min="0.01"
+                step="0.01"
                 value={monto}
                 onChange={e => setMonto(e.target.value)}
+                required
               />
             </div>
             <div className="form-field">
@@ -190,10 +189,10 @@ function Gastos() {
             </div>
           </div>
 
-          <button className="guardar-gasto-btn" onClick={guardarGasto}>
-            {editandoId ? 'Actualizar Gasto' : 'Guardar Gasto'}
+          <button className="guardar-gasto-btn" type="submit" disabled={guardando}>
+            {guardando ? 'Guardando…' : editandoId ? 'Actualizar Gasto' : 'Guardar Gasto'}
           </button>
-        </div>
+        </form>
 
         <div className="gastos-card">
           <h3>Total de Egresos</h3>
@@ -208,6 +207,8 @@ function Gastos() {
           </div>
         </div>
       </section>
+
+      {categoriaModal && <div className="modal-overlay"><form className="modal-card" onSubmit={e => { e.preventDefault(); agregarTipo(); }}><h2>Nueva categoría de gasto</h2><label>Nombre<input value={nombreCategoria} onChange={e => setNombreCategoria(e.target.value)} maxLength={100} required /></label><div className="form-actions"><button type="button" onClick={() => setCategoriaModal(false)}>Cancelar</button><button type="submit">Crear</button></div></form></div>}
 
       <section className="gastos-card historial-card">
         <h3>Historial de Gastos</h3>
