@@ -46,7 +46,10 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/openapi.yaml")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/usuario/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/usuario/login", "/usuario/insertar").permitAll()
+                        // El catálogo es público para que los clientes puedan explorar antes de iniciar sesión.
+                        // Las operaciones de escritura de producto y categoría siguen protegidas abajo.
+                        .requestMatchers(HttpMethod.GET, "/producto/**", "/categoria/listar").permitAll()
                         .requestMatchers("/usuario/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/venta/eliminar/**").hasRole("ADMIN")
                         .requestMatchers("/venta/**", "/comprobante/**")

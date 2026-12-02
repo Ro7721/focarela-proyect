@@ -54,6 +54,7 @@ public class BusinessProducto {
     public ResponseProducto mapProducto(Producto producto) {
 
         ResponseProducto response = new ResponseProducto();
+        response.success();
 
         response.setIdProducto(producto.getIdProducto());
         response.setIdCategoria(producto.getCategoria().getIdCategoria());

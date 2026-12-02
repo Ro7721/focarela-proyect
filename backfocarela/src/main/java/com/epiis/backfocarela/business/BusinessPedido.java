@@ -57,8 +57,10 @@ public class BusinessPedido {
         ResponsePedido response = new ResponsePedido();
         response.success();
         response.setIdPedido(pedido.getIdPedido());
-        response.setIdCliente(pedido.getCliente().getIdCliente());
-        response.setIdUsuario(pedido.getUsuario().getIdUsuario());
+        // Registros creados antes de aplicar la restricción pueden no tener relaciones.
+        // La respuesta debe seguir siendo legible para que un registro antiguo no tumbe /pedido/listar.
+        response.setIdCliente(pedido.getCliente() == null ? null : pedido.getCliente().getIdCliente());
+        response.setIdUsuario(pedido.getUsuario() == null ? null : pedido.getUsuario().getIdUsuario());
         response.setFecha(pedido.getFecha());
         response.setEstado(pedido.getEstado());
 

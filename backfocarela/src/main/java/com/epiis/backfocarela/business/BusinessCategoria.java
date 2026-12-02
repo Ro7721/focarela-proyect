@@ -32,6 +32,7 @@ public class BusinessCategoria {
     private ResponseCategoria mapCategoria(Categoria categoria) {
 
         ResponseCategoria response = new ResponseCategoria();
+        response.success();
 
         response.setIdCategoria(categoria.getIdCategoria());
         response.setNombre(categoria.getNombre());
