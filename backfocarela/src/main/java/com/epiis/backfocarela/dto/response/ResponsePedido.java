@@ -16,6 +16,9 @@ public class ResponsePedido extends GenericResponse {
     private String idUsuario;
     private LocalDateTime fecha;
     private String estado;
+	private String tipoEntrega;
+	private String metodoPago;
+	private String referencia;
     private List<ResponseDetallePedido> detalles;
     private BigDecimal total;
 }
