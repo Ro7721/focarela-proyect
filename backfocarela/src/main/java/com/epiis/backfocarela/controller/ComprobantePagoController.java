@@ -4,6 +4,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +21,11 @@ public class ComprobantePagoController {
 
     public ComprobantePagoController(BusinessComprobantePago businessComprobantePago) {
         this.businessComprobantePago = businessComprobantePago;
+    }
+
+    @GetMapping(path = "listar")
+    public ResponseEntity<List<ResponseComprobantePago>> listar() {
+        return ResponseEntity.ok(businessComprobantePago.getAll());
     }
 
     @GetMapping(path = "venta/{idVenta}")

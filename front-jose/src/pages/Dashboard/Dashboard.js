@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import './Dashboard.css';
 import Topbar from '../../components/Topbar';
@@ -6,32 +6,37 @@ import { listarPedidos } from '../../api/pedido/apipedido';
 import { listarClientes } from '../../api/cliente/apicliente';
 import { listarVentas } from '../../api/venta/apiventa';
 import { useAuth } from '../../context/AuthContext';
+import { mostrarNumeroPedido } from '../../utils/numeroPedido';
 
-const soles = (valor) => `S/ ${Number(valor || 0).toFixed(2)}`;
-const detalleTexto = (pedido) => (pedido.detalles || []).map(d => `${d.cantidad}x ${d.productoNombre || d.nombre || 'Producto'}`).join(', ');
+const soles = valor => `S/ ${Number(valor || 0).toFixed(2)}`;
+const fechaValida = value => value ? new Date(value) : null;
+const esHoy = value => { const fecha = fechaValida(value); return fecha && !Number.isNaN(fecha.getTime()) && fecha.toDateString() === new Date().toDateString(); };
+const detalleTexto = pedido => (pedido.detalles || []).map(d => `${d.cantidad}× ${d.productoNombre || d.nombre || 'Producto'}`).join(', ');
 
 function Dashboard() {
   const [pedidos, setPedidos] = useState([]);
   const [seleccionado, setSeleccionado] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [ventas, setVentas] = useState([]);
+  const [error, setError] = useState('');
   const { usuario } = useAuth();
-  const puedeVerVentas = ['ADMIN', 'ADMINISTRADOR', 'CAJERO'].includes(String(usuario?.rol || '').toUpperCase());
+  const rol = String(usuario?.rol || '').toUpperCase().replace(/^ROLE_/, '');
+  const puedeVerVentas = ['ADMIN', 'ADMINISTRADOR', 'AMIN', 'CAJERO'].includes(rol);
 
   const cargar = useCallback(async () => {
-    setCargando(true);
+    setCargando(true); setError('');
     try {
       const [backend, clientes] = await Promise.all([listarPedidos(), listarClientes()]);
       const nombres = Object.fromEntries((clientes || []).map(c => [c.idCliente, c.nombre]));
-      const locales = (backend || []).map(p => ({ ...p, cliente: nombres[p.idCliente] || p.clienteNombre || 'Cliente', origen: 'Backend' }));
-      setPedidos(locales.sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
-    } catch {
-      setPedidos([]);
-    } finally { setCargando(false); }
-    if (usuario?.rol?.toUpperCase().includes('ADMIN') || usuario?.rol?.toUpperCase().includes('CAJ')) {
-      try { setVentas(await listarVentas()); } catch { setVentas([]); }
-    }
-  }, [usuario?.rol]);
+      setPedidos((backend || []).map(p => ({ ...p, cliente: nombres[p.idCliente] || p.clienteNombre || 'Cliente' }))
+        .sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)));
+    } catch (e) { setError(e.message || 'No se pudo cargar el resumen operativo.'); setPedidos([]); }
+    finally { setCargando(false); }
+    if (puedeVerVentas) {
+      try { setVentas(await listarVentas()); }
+      catch (e) { setVentas([]); setError(actual => actual || e.message || 'No se pudieron cargar las ventas.'); }
+    } else setVentas([]);
+  }, [puedeVerVentas]);
 
   useEffect(() => {
     cargar();
@@ -39,32 +44,37 @@ function Dashboard() {
     return () => window.removeEventListener('focarela:pedidos-actualizados', cargar);
   }, [cargar]);
 
-  const hoy = new Date().toDateString();
-  const activos = pedidos.filter(p => !['Entregado', 'Cancelado'].includes(p.estado));
-  const ventasPagadasHoy = ventas.filter(v => String(v.estadoPago || '').toUpperCase() === 'PAGADO' && new Date(v.fechaVenta).toDateString() === hoy);
-  const ventasHoy = ventasPagadasHoy.reduce((s, p) => s + Number(p.total || 0), 0);
+  const activos = useMemo(() => pedidos.filter(p => !['entregado', 'cancelado'].includes(String(p.estado || '').toLowerCase())), [pedidos]);
+  const pedidosHoy = pedidos.filter(p => esHoy(p.fecha));
+  const entregadosHoy = pedidosHoy.filter(p => String(p.estado || '').toLowerCase() === 'entregado');
+  const ventasPagadasHoy = ventas.filter(v => String(v.estadoPago || '').toUpperCase() === 'PAGADO' && esHoy(v.fechaVenta));
+  const ventasHoy = ventasPagadasHoy.reduce((sum, venta) => sum + Number(venta.total || 0), 0);
   const ventasPorHora = Array.from({ length: 12 }, (_, index) => {
-    const hora = index + 11;
-    return { hora: `${hora}h`, ventas: ventasPagadasHoy.filter(v => new Date(v.fechaVenta).getHours() === hora).reduce((s, p) => s + Number(p.total || 0), 0) };
+    const hora = index + 10;
+    return { hora: `${String(hora).padStart(2, '0')}:00`, ventas: ventasPagadasHoy.filter(v => { const fecha = fechaValida(v.fechaVenta); return fecha && fecha.getHours() === hora; }).reduce((sum, venta) => sum + Number(venta.total || 0), 0) };
   });
-
-  const stats = [
-    { value: puedeVerVentas ? soles(ventasHoy) : '—', label: 'Ventas pagadas hoy', icon: 'S/', badge: puedeVerVentas ? `${ventasPagadasHoy.length} ventas` : 'Permiso de Caja requerido', badgeType: 'green' },
-    { value: String(activos.length), label: 'Pedidos activos', icon: '●', badge: 'En tiempo real', badgeType: 'blue' },
-    { value: String(pedidos.length), label: 'Pedidos registrados', icon: 'P', badge: 'Desde el backend', badgeType: 'gray' },
-    { value: puedeVerVentas ? soles(ventas.filter(v => String(v.estadoPago || '').toUpperCase() === 'PAGADO').reduce((s, p) => s + Number(p.total || 0), 0)) : '—', label: 'Ventas pagadas', icon: '↑', badge: puedeVerVentas ? 'Desde el backend' : 'Permiso de Caja requerido', badgeType: 'red' },
+  const tarjetas = [
+    { icono: 'S/', valor: puedeVerVentas ? soles(ventasHoy) : String(pedidosHoy.length), etiqueta: puedeVerVentas ? 'Ingresos de hoy' : 'Pedidos de hoy', nota: puedeVerVentas ? `${ventasPagadasHoy.length} ventas pagadas` : 'Actividad registrada', color: 'orange' },
+    { icono: '◷', valor: String(activos.length), etiqueta: 'Pedidos activos', nota: 'Pendientes de completar', color: 'blue' },
+    { icono: '✓', valor: String(entregadosHoy.length), etiqueta: 'Entregados hoy', nota: 'Pedidos completados', color: 'green' },
+    { icono: '▤', valor: String(pedidosHoy.length), etiqueta: 'Pedidos recibidos hoy', nota: `${pedidos.length} en total`, color: 'purple' },
   ];
 
   return <main className="main-content dashboard-main">
-    <Topbar titulo="Dashboard" />
-    <div className="dashboard-heading"><div><p className="eyebrow">RESUMEN OPERATIVO</p><h2>Todo tu negocio, de un vistazo</h2><p>Pedidos y ventas registrados en el backend.</p></div><button className="refresh-button" onClick={cargar}>Actualizar datos</button></div>
-    <section className="stats-grid">{stats.map(stat => <div className="stat-card" key={stat.label}><div className="stat-top"><div className="stat-text"><span className="stat-value">{stat.value}</span><span className="stat-label">{stat.label}</span></div><span className="stat-icon">{stat.icon}</span></div><span className={`badge badge-${stat.badgeType}`}>{stat.badge}</span></div>)}</section>
-    <section className="content-grid">
-      <div className="card chart-card"><div className="card-title-row"><div><h3>Ventas por hora</h3><p>Actividad registrada hoy</p></div></div>{puedeVerVentas ? <ResponsiveContainer width="100%" height={250}><BarChart data={ventasPorHora}><defs><linearGradient id="orangeBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#FF7A45"/><stop offset="100%" stopColor="#D32F2F"/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="hora" tick={{fontSize:12}}/><YAxis tick={{fontSize:12}}/><Tooltip formatter={v => soles(v)}/><Bar dataKey="ventas" fill="url(#orangeBar)" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer> : <p>Tu rol no tiene acceso a la información de ventas.</p>}</div>
-      <div className="card pedidos-card"><div className="card-title-row"><div><h3>Pedidos activos</h3><p>{activos.length} requieren atención</p></div></div>{cargando ? <p>Cargando...</p> : activos.length === 0 ? <div className="empty-state">✓<span>No hay pedidos pendientes</span></div> : <div className="active-order-list">{activos.slice(0,5).map(p => <button className="active-order" key={p.idPedido} onClick={() => setSeleccionado(p)}><div><strong>{p.idPedido}</strong><span>{p.cliente || 'Cliente'} · {detalleTexto(p) || 'Sin detalle'}</span></div><div><b>{soles(p.total)}</b><span className={`estado-badge ${(p.estado || '').toLowerCase().replaceAll(' ', '-')}`}>{p.estado}</span></div></button>)}</div>}</div>
+    <Topbar titulo="Dashboard" usuario={usuario} rol={rol} />
+    <div className="dashboard-heading"><div><p className="dashboard-eyebrow">RESUMEN OPERATIVO · {new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h2>Hola, {usuario?.nombre || 'equipo'}</h2><p>Estado de pedidos e ingresos de tu negocio en tiempo real.</p></div><button className="dashboard-refresh" type="button" onClick={cargar} disabled={cargando}>{cargando ? 'Actualizando…' : '↻ Actualizar'}</button></div>
+    {error && <div className="dashboard-error" role="alert">{error}</div>}
+    <section className="dashboard-stats">{tarjetas.map(card => <article className="dashboard-stat" key={card.etiqueta}><span className={`dashboard-stat-icon ${card.color}`}>{card.icono}</span><div><span className="dashboard-stat-value">{cargando ? '—' : card.valor}</span><strong>{card.etiqueta}</strong><small>{card.nota}</small></div></article>)}</section>
+    <section className="dashboard-content-grid">
+      <article className="dashboard-card dashboard-chart"><header><div><h3>{puedeVerVentas ? 'Ingresos por hora' : 'Actividad de pedidos'}</h3><p>{puedeVerVentas ? 'Ventas pagadas durante el día de hoy' : 'Resumen de los pedidos recibidos hoy'}</p></div><span className="dashboard-date-chip">Hoy</span></header>
+        {puedeVerVentas ? <ResponsiveContainer width="100%" height={250}><BarChart data={ventasPorHora} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}><CartesianGrid stroke="#f1ece7" vertical={false} /><XAxis dataKey="hora" tick={{ fontSize: 11, fill: '#827a73' }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: '#827a73' }} axisLine={false} tickLine={false} tickFormatter={v => `S/${v}`} /><Tooltip formatter={v => soles(v)} /><Bar dataKey="ventas" name="Ingresos" fill="#d44f32" radius={[6, 6, 0, 0]} maxBarSize={34} /></BarChart></ResponsiveContainer> : <div className="dashboard-activity-summary"><strong>{pedidosHoy.length}</strong><span>pedidos recibidos hoy</span><small>{activos.length} todavía requieren atención</small></div>}
+      </article>
+      <article className="dashboard-card"><header><div><h3>Atención pendiente</h3><p>Pedidos que siguen en preparación o entrega</p></div><span className="dashboard-count">{activos.length}</span></header>
+        {cargando ? <p className="dashboard-muted">Cargando pedidos…</p> : activos.length === 0 ? <div className="dashboard-empty"><span>✓</span><strong>Todo al día</strong><p>No hay pedidos pendientes.</p></div> : <div className="dashboard-active-list">{activos.slice(0, 5).map(p => <button className="dashboard-active-order" type="button" key={p.idPedido} onClick={() => setSeleccionado(p)}><div><strong>{mostrarNumeroPedido(p.numeroPedido)}</strong><span>{p.cliente} · {detalleTexto(p) || 'Sin detalle'}</span></div><div className="dashboard-order-side"><b>{soles(p.total)}</b><span className="dashboard-status">{p.estado || 'Pendiente'}</span></div></button>)}</div>}
+      </article>
     </section>
-      <section className="card recent-card"><div className="card-title-row"><div><h3>Últimos pedidos</h3><p>Pedidos consultados desde el backend</p></div></div><div className="table-scroll"><table className="pedidos-table"><thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>TOTAL</th><th>ESTADO</th></tr></thead><tbody>{pedidos.slice(0,8).map(p => <tr key={p.idPedido} onClick={() => setSeleccionado(p)}><td className="pedido-id">{p.idPedido}</td><td>{p.cliente || 'Cliente'}</td><td>{new Date(p.fecha).toLocaleString('es-PE')}</td><td>{soles(p.total)}</td><td><span className="estado-badge">{p.estado}</span></td></tr>)}</tbody></table></div></section>
-    {seleccionado && <div className="order-modal-backdrop" onMouseDown={() => setSeleccionado(null)}><section className="order-detail-modal" onMouseDown={e => e.stopPropagation()}><div className="modal-title"><div><span className="source-chip web">{seleccionado.origen || 'Local'}</span><h2>Pedido {seleccionado.idPedido}</h2><p>{new Date(seleccionado.fecha).toLocaleString('es-PE')}</p></div><button onClick={() => setSeleccionado(null)}>×</button></div><div className="customer-detail"><div><span>Cliente</span><strong>{seleccionado.cliente || 'Cliente local'}</strong></div><div><span>Teléfono</span><strong>{seleccionado.telefono || 'No registrado'}</strong></div><div><span>Entrega</span><strong>{seleccionado.tipoEntrega === 'delivery' ? 'Delivery' : seleccionado.tipoEntrega || 'Salón'}</strong></div><div><span>Pago</span><strong>{seleccionado.metodoPago || 'No registrado'}</strong></div></div>{seleccionado.direccion && <p className="delivery-address"><b>Dirección:</b> {seleccionado.direccion}{seleccionado.referencia ? ` · ${seleccionado.referencia}` : ''}</p>}<div className="order-lines">{(seleccionado.detalles || []).map((d,i) => <div key={i}><span>{d.cantidad}x {d.productoNombre || 'Producto'} {d.tamano ? `(${d.tamano})` : ''}</span><b>{soles(d.subtotal || Number(d.precioUnitario || 0) * d.cantidad)}</b></div>)}</div><div className="modal-total"><span>Total</span><strong>{soles(seleccionado.total)}</strong></div></section></div>}
+    <section className="dashboard-card dashboard-recent"><header><div><h3>Últimos pedidos</h3><p>Seguimiento reciente de clientes y estados</p></div></header><div className="dashboard-table-scroll"><table><thead><tr><th>NÚMERO</th><th>CLIENTE</th><th>FECHA</th><th>TOTAL</th><th>ESTADO</th></tr></thead><tbody>{cargando ? <tr><td colSpan="5">Cargando pedidos…</td></tr> : pedidos.length === 0 ? <tr><td colSpan="5">Todavía no hay pedidos para mostrar.</td></tr> : pedidos.slice(0, 8).map(p => <tr key={p.idPedido} onClick={() => setSeleccionado(p)}><td><strong>{mostrarNumeroPedido(p.numeroPedido)}</strong></td><td>{p.cliente}</td><td>{fechaValida(p.fecha)?.toLocaleString('es-PE') || '—'}</td><td>{soles(p.total)}</td><td><span className="dashboard-status">{p.estado || 'Pendiente'}</span></td></tr>)}</tbody></table></div></section>
+    {seleccionado && <div className="dashboard-modal-backdrop" onMouseDown={() => setSeleccionado(null)}><section className="dashboard-order-modal" role="dialog" aria-modal="true" aria-labelledby="dashboard-order-title" onMouseDown={e => e.stopPropagation()}><div className="dashboard-modal-heading"><div><span className="dashboard-eyebrow">DETALLE DEL PEDIDO</span><h2 id="dashboard-order-title">{mostrarNumeroPedido(seleccionado.numeroPedido)}</h2><p>{fechaValida(seleccionado.fecha)?.toLocaleString('es-PE') || 'Fecha no disponible'}</p></div><button type="button" aria-label="Cerrar detalle" onClick={() => setSeleccionado(null)}>×</button></div><div className="dashboard-customer-grid"><div><small>Cliente</small><strong>{seleccionado.cliente}</strong></div><div><small>Estado</small><strong>{seleccionado.estado || 'Pendiente'}</strong></div><div><small>Entrega</small><strong>{seleccionado.tipoEntrega || 'No especificada'}</strong></div><div><small>Pago</small><strong>{seleccionado.metodoPago || 'No registrado'}</strong></div></div>{seleccionado.direccion && <p className="dashboard-address"><b>Dirección:</b> {seleccionado.direccion}{seleccionado.referencia ? ` · ${seleccionado.referencia}` : ''}</p>}<div className="dashboard-lines">{(seleccionado.detalles || []).map((d, i) => <div key={`${d.idProducto || i}-${i}`}><span>{d.cantidad}× {d.productoNombre || 'Producto'}</span><strong>{soles(d.subtotal || Number(d.precioUnitario || 0) * d.cantidad)}</strong></div>)}</div><div className="dashboard-total"><span>Total</span><strong>{soles(seleccionado.total)}</strong></div></section></div>}
   </main>;
 }
 

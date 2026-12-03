@@ -1,0 +1,62 @@
+.comprobante-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(30, 25, 21, .58);
+}
+
+.comprobante-preview {
+  display: flex;
+  width: min(1080px, 100%);
+  height: min(92vh, 900px);
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
+}
+
+.comprobante-preview header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #ece8e2;
+}
+
+.comprobante-preview h2 {
+  overflow: hidden;
+  margin: 0;
+  color: #292522;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comprobante-preview header button {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f0ed;
+  color: #39332e;
+  font-size: 1.5rem;
+}
+
+.comprobante-preview iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .comprobante-preview-backdrop { padding: 8px; }
+  .comprobante-preview { height: 96vh; border-radius: 10px; }
+}

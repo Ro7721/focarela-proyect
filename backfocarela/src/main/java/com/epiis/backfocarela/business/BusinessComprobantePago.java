@@ -50,6 +50,11 @@ public class BusinessComprobantePago {
     }
 
     @Transactional(readOnly = true)
+    public List<ResponseComprobantePago> getAll() {
+        return comprobanteRepo.findAll().stream().map(this::map).toList();
+    }
+
+    @Transactional(readOnly = true)
     public ResponseComprobantePago getByVentaId(String idVenta) {
         ComprobantePago comprobante = comprobanteRepo.findByVenta_IdVenta(idVenta)
                 .orElseThrow(() -> new ResponseStatusException(
