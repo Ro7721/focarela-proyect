@@ -39,7 +39,11 @@ function Usuarios() {
     }
     setGuardando(true);
     try {
-      const payload = { ...limpio, ...(editando && !limpio.password ? { password: null } : {}) };
+      const payload = {
+        ...limpio,
+        estado: editando ? limpio.estado : true,
+        ...(editando && !limpio.password ? { password: null } : {}),
+      };
       const result = editando ? await actualizarUsuario(editando.idUsuario, payload) : await crearUsuario(payload);
       if (!result?.idUsuario) throw new Error(result?.listMessage?.join(' ') || 'El servidor no confirmó el usuario.');
       const mensaje = errorServidor(result); if (mensaje) throw new Error(mensaje);

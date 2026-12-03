@@ -11,6 +11,12 @@
   color: #1a1a1a;
 }
 
+.caja-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.caja-refresh { border: 1px solid #e5d6c6; background: #fff; color: #80352a; border-radius: 8px; padding: 9px 14px; font-weight: 700; cursor: pointer; }
+.caja-refresh:disabled { opacity: .6; cursor: wait; }
+.caja-alert { margin: 0 0 18px; padding: 12px 16px; border: 1px solid #f2c1bc; border-radius: 10px; background: #fff2f1; color: #9c2f25; }
+.caja-alert button { margin-left: 10px; border: 0; background: transparent; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
 .caja-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

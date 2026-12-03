@@ -504,6 +504,37 @@ paths:
                 $ref: '#/components/schemas/PedidoResponse'
         '400':
           description: Datos del cliente o detalle inválidos.
+  /pedido/publico/consulta:
+    post:
+      tags: [Pedidos]
+      summary: Consultar un pedido propio con número de pedido y teléfono
+      description: Devuelve un pedido solo si coinciden el número visible y el teléfono registrado.
+      security: []
+      x-required-roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [numeroPedido, telefono]
+              properties:
+                numeroPedido:
+                  type: string
+                  pattern: '^(PED-)?[0-9]{1,20}$'
+                  example: PED-000123
+                telefono:
+                  type: string
+                  pattern: '^[0-9]{9}$'
+      responses:
+        '200':
+          description: Pedido y detalle encontrados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+        '404':
+          description: No hay pedido coincidente.
   /pedido/listar:
     get:
       tags: [Pedidos]
@@ -794,6 +825,21 @@ paths:
                 type: string
         '409':
           description: La venta tiene comprobante emitido.
+
+  /comprobante/listar:
+    get:
+      tags: [Comprobantes]
+      summary: Listar comprobantes emitidos
+      x-required-roles: [ADMIN, CAJERO]
+      responses:
+        '200':
+          description: Comprobantes emitidos con número legible para el usuario.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComprobanteResponse'
 
   /comprobante/venta/{idVenta}:
     get:
@@ -1762,6 +1808,9 @@ components:
           properties:
             idPedido:
               type: string
+            numeroPedido:
+              type: integer
+              format: int64
             idCliente:
               type: string
             idUsuario:

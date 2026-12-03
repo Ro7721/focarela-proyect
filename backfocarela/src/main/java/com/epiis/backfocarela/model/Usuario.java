@@ -22,7 +22,8 @@ public class Usuario {
     private String correo; 
     private String password; 
     private String rol;
-    private Boolean estado;
+    @Column(nullable = false)
+    private Boolean estado = Boolean.TRUE;
     @Column(name = "fecha_creacion")
     private LocalDate fechaCreacion; 
 }

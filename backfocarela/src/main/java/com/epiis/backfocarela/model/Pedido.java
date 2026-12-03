@@ -14,6 +14,10 @@ public class Pedido {
     @Id
     private String idPedido;
 
+    @Column(name = "numeroPedido", nullable = false, unique = true, insertable = false, updatable = false,
+            columnDefinition = "BIGINT UNSIGNED AUTO_INCREMENT")
+    private Long numeroPedido;
+
     @ManyToOne
     @JoinColumn(name = "idUsuario")
     private Usuario usuario;

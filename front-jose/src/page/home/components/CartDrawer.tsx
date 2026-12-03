@@ -7,6 +7,8 @@ interface Props {
   cerrar: () => void;
   carrito: ItemCarrito[];
   irAPagar: () => void;
+  aumentar: (id: string | number) => void;
+  reducir: (id: string | number) => void;
 }
 
 export default function CartDrawer({
@@ -14,6 +16,8 @@ export default function CartDrawer({
   cerrar,
   carrito,
   irAPagar,
+  aumentar,
+  reducir,
 }: Props) {
 
   if (!abierto) return null;
@@ -71,6 +75,8 @@ export default function CartDrawer({
               <CartItem
                 key={item.id + item.tamano}
                 item={item}
+                aumentar={() => aumentar(item.id)}
+                reducir={() => reducir(item.id)}
               />
 
             ))

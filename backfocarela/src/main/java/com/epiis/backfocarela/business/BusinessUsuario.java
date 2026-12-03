@@ -70,7 +70,7 @@ public class BusinessUsuario {
         usuario.setPassword(passwordEncryptor.encrypt(request.getPassword()));
 
         usuario.setRol(request.getRol());
-        usuario.setEstado(request.getEstado());
+        usuario.setEstado(request.getEstado() == null ? Boolean.TRUE : request.getEstado());
         usuario.setFechaCreacion(LocalDate.now());
 
         usuarioRepo.save(usuario);
@@ -131,7 +131,9 @@ public class BusinessUsuario {
         }
 
         usuario.setRol(request.getRol());
-        usuario.setEstado(request.getEstado());
+        if (request.getEstado() != null) {
+            usuario.setEstado(request.getEstado());
+        }
 
         usuarioRepo.save(usuario);
         response.success();

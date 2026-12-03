@@ -16,7 +16,7 @@ function WebAdmin() {
   const [aviso, setAviso] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('todas');
-  const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [filtroEstado, setFiltroEstado] = useState('publicados');
   const [productoDialogo, setProductoDialogo] = useState(false);
   const [categoriaDialogo, setCategoriaDialogo] = useState(false);
   const [productoEditando, setProductoEditando] = useState(null);
@@ -87,7 +87,13 @@ function WebAdmin() {
 
   async function darDeBaja(producto) {
     if (!window.confirm(`¿Ocultar “${producto.nombre}” del catálogo?`)) return;
-    try { await eliminarProducto(producto.idProducto); setAviso('Producto retirado del catálogo.'); await cargar(); }
+    setError('');
+    try {
+      const respuesta = await eliminarProducto(producto.idProducto);
+      if (respuesta?.type === 'error') throw new Error(respuesta.listMessage?.join(' ') || 'El backend rechazó el retiro.');
+      setProductos(actuales => actuales.map(item => String(item.idProducto) === String(producto.idProducto) ? { ...item, estado: false } : item));
+      setAviso('Producto retirado de la tienda. Puedes encontrarlo en el filtro “Ocultos”.');
+    }
     catch (e) { setError(e.message || 'No se pudo retirar el producto.'); }
   }
 

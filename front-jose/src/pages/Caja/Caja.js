@@ -23,16 +23,28 @@ function calcularMetodos(movimientos) {
   return metodos;
 }
 
+function fechaLocalKey(fecha = new Date()) {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+function fechaVentaKey(valor) {
+  if (!valor) return '';
+  if (Array.isArray(valor)) return `${valor[0]}-${String(valor[1]).padStart(2, '0')}-${String(valor[2]).padStart(2, '0')}`;
+  return String(valor).slice(0, 10);
+}
+
 function Caja() {
   const { usuario } = useAuth();
   const [movimientos, setMovimientos] = useState([]);
   const [cierresHistoricos, setCierresHistoricos] = useState([]);
   const [totalGastosHoy, setTotalGastosHoy] = useState(0);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);
-    const hoyStr = new Date().toDateString();
+    setError('');
+    const hoyStr = fechaLocalKey();
 
     try {
       const [ventasBackend, cajasBackend] = await Promise.all([
@@ -46,7 +58,7 @@ function Caja() {
       // Filtrar pedidos de hoy
       const ventasDeHoy = todasVentas.filter(v => {
         if (!v.fechaVenta) return false;
-        return new Date(v.fechaVenta).toDateString() === hoyStr;
+        return fechaVentaKey(v.fechaVenta) === hoyStr;
       });
 
       // Mapear a movimientos
@@ -65,12 +77,13 @@ function Caja() {
 
       // Calcular egresos de hoy
       const egresosHoy = (Array.isArray(gastosBackend) ? gastosBackend : [])
-        .filter(g => g.fecha && new Date(g.fecha).toDateString() === hoyStr)
+        .filter(g => g.fecha && fechaVentaKey(g.fecha) === hoyStr)
         .reduce((sum, g) => sum + Number(g.monto || 0), 0);
       setTotalGastosHoy(egresosHoy);
 
       setCierresHistoricos(Array.isArray(cajasBackend) ? cajasBackend : []);
     } catch (err) {
+      setError(err.message || 'No se pudieron cargar los ingresos de caja.');
       console.error('Error cargando datos de caja:', err);
     } finally {
       setCargando(false);
@@ -79,6 +92,12 @@ function Caja() {
 
   useEffect(() => {
     cargarDatos();
+    window.addEventListener('focarela:pedidos-actualizados', cargarDatos);
+    window.addEventListener('focarela:ventas-actualizadas', cargarDatos);
+    return () => {
+      window.removeEventListener('focarela:pedidos-actualizados', cargarDatos);
+      window.removeEventListener('focarela:ventas-actualizadas', cargarDatos);
+    };
   }, [cargarDatos]);
 
   const metodos = calcularMetodos(movimientos);
@@ -94,7 +113,7 @@ function Caja() {
     }
 
     try {
-      await crearCaja({
+      const respuesta = await crearCaja({
         idUsuario: usuario?.idUsuario,
         fecha: new Date().toISOString().split('T')[0],
         totalIngresos: ingresosHoy,
@@ -102,11 +121,12 @@ function Caja() {
         saldoFinal: saldoFinal,
         estado: true,
       });
+      if (respuesta?.type === 'error' || !respuesta?.idCaja) throw new Error(respuesta?.listMessage?.join(' ') || 'El backend no confirmó el cierre de caja.');
 
       alert(
         `Cierre de Caja Diario Completado\n\nIngresos: S/ ${ingresosHoy.toFixed(2)}\nEgresos: S/ ${totalGastosHoy.toFixed(2)}\nSaldo Neto: S/ ${saldoFinal.toFixed(2)}\nTotal Pedidos: ${pedidosHoy}`
       );
-      cargarDatos();
+      await cargarDatos();
     } catch (err) {
       alert('Error al guardar el cierre de caja: ' + err.message);
     }
@@ -116,7 +136,9 @@ function Caja() {
     <div className="caja-page">
       <div className="caja-header">
         <h1>Control de Caja</h1>
+        <button type="button" className="caja-refresh" onClick={cargarDatos} disabled={cargando}>{cargando ? 'Actualizando…' : 'Actualizar'}</button>
       </div>
+      {error && <div className="caja-alert" role="alert">{error} <button type="button" onClick={cargarDatos}>Reintentar</button></div>}
 
       <section className="caja-stats">
         <div className="caja-stat-card">

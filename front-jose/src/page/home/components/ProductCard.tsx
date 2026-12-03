@@ -24,6 +24,9 @@ export default function ProductCard({
         <img
           src={producto.imagen}
           alt={producto.nombre}
+          loading="lazy"
+          decoding="async"
+          onError={(event) => { if (!event.currentTarget.src.endsWith("/focarela.jpg")) event.currentTarget.src = "/focarela.jpg"; }}
           className="w-full h-full object-cover hover:scale-110 duration-300"
         />
 

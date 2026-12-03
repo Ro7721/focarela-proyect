@@ -11,11 +11,7 @@ function esLecturaPublica(path, method) {
 }
 
 function esEscrituraPublica(path, method) {
-  return method === 'POST' && path === '/pedido/publico';
-}
-
-function esEscrituraPublica(path, method) {
-  return method === 'POST' && path === '/pedido/publico';
+  return method === 'POST' && ['/pedido/publico', '/pedido/publico/consulta'].includes(path);
 }
 
 async function request(method, path, body, config = {}) {

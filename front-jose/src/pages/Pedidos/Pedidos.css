@@ -272,6 +272,11 @@
   font-weight: 600;
 }
 
+.estado-pendiente {
+  background: #fff7e6;
+  color: #9a5b00;
+}
+
 .estado-en-cocina {
   background: #e8f4fd;
   color: #2980b9;
@@ -299,6 +304,78 @@
   cursor: pointer;
   transition: background 0.15s, transform 0.1s;
   white-space: nowrap;
+}
+
+.accion-btn:disabled {
+  opacity: .58;
+  cursor: wait;
+  transform: none;
+}
+
+.pedido-filtros {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.pedido-filtros label {
+  display: grid;
+  gap: 6px;
+  color: #5e554c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pedido-filtros select,
+.pedido-recargar {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #e4ddd5;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.pedido-recargar {
+  color: #7b2d23;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pedido-notificacion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid #b6e3c7;
+  border-radius: 10px;
+  background: #effaf2;
+  color: #21643a;
+  font-size: 14px;
+}
+
+.pedido-notificacion span { font-weight: 800; }
+.pedido-notificacion button { margin-left: auto; border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+
+.pedido-detalles summary { color: #7b2d23; cursor: pointer; font-weight: 700; }
+.pedido-detalles ul { margin: 8px 0; padding-left: 0; list-style: none; }
+.pedido-detalles li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid #f0ebe6; }
+.pedido-detalles li small,
+.pedido-detalles > small { color: #766d64; font-size: 11px; }
+
+.carrito-producto-nombre { display: grid; gap: 3px; min-width: 90px; font-weight: 700; }
+.carrito-producto-nombre small { color: #766d64; font-size: 11px; font-weight: 400; }
+.carrito-cantidad { display: flex; align-items: center; gap: 7px; }
+.carrito-cantidad button { width: 27px; height: 27px; border: 1px solid #eaded4; border-radius: 50%; background: #fff; color: #9c3327; cursor: pointer; font-size: 17px; line-height: 1; }
+.carrito-cantidad button:disabled { opacity: .45; cursor: not-allowed; }
+.carrito-cantidad b { margin-left: 8px; color: #8e3329; white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .pedido-filtros { align-items: stretch; flex-direction: column; }
+  .carrito-item { align-items: flex-start; flex-direction: column; }
+  .carrito-cantidad { flex-wrap: wrap; }
 }
 
 .accion-btn:hover {

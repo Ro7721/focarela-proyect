@@ -23,6 +23,11 @@ export async function crearPedidoPublico(pedido) {
   return data;
 }
 
+export async function consultarPedidoPublico(numeroPedido, telefono) {
+  const { data } = await api.post(`${RUTA}/publico/consulta`, { numeroPedido, telefono });
+  return data;
+}
+
 export async function actualizarPedido(idPedido, pedido) {
   // pedido: { idCliente, idUsuario, estado, detalles: [{ idProducto, cantidad }] }
   const { data } = await api.put(`${RUTA}/actualizar/${idPedido}`, pedido);

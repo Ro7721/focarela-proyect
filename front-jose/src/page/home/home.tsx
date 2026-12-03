@@ -13,6 +13,15 @@ import OrdersModal from "./components/OrdersModal";
 import { listarProductos } from "../../api/producto/apiproducto";
 import { listarCategorias } from "../../api/categoriap/apicategoriap";
 import { crearPedidoPublico } from "../../api/pedido/apipedido";
+import environment from "../../environment/environment";
+
+const imagenProducto = (valor: unknown) => {
+  const imagen = String(valor || "").trim();
+  if (!imagen) return "/focarela.jpg";
+  if (/^(data:image\/|https?:\/\/|\/)/i.test(imagen)) return imagen;
+  if (/^[A-Za-z0-9+/=]+$/.test(imagen)) return `data:image/jpeg;base64,${imagen}`;
+  return `${(process.env.REACT_APP_API_URL || environment.api_url || "").replace(/\/$/, "")}/${imagen.replace(/^\//, "")}`;
+};
 
 export interface Producto {
   id: string | number;
@@ -43,6 +52,7 @@ export default function Home() {
   const [pedidoConfirmado, setPedidoConfirmado] = useState(false);
   const [ultimoPedido, setUltimoPedido] = useState<any>(null);
   const [misPedidosAbierto, setMisPedidosAbierto] = useState(false);
+  const [avisoCarrito, setAvisoCarrito] = useState("");
 
   useEffect(() => {
     async function cargarCatalogo() {
@@ -57,7 +67,7 @@ export default function Home() {
               nombre: p.nombre,
               descripcion: p.descripcion || "",
               precio: Number(p.precio || 0),
-              imagen: p.imagen || "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&q=80",
+              imagen: imagenProducto(p.imagen),
               categoria: p.idCategoria || p.categoria?.idCategoria || "",
             }));
           setProductos(prodsMapeados);
@@ -87,7 +97,7 @@ export default function Home() {
       setCarrito(
         carrito.map((item) =>
           item.id === producto.id
-            ? { ...item, cantidad: item.cantidad + 1 }
+            ? { ...item, cantidad: Math.min(99, item.cantidad + 1) }
             : item
         )
       );
@@ -104,6 +114,14 @@ export default function Home() {
         },
       ]);
     }
+    setAvisoCarrito(`${producto.nombre} se agregó al carrito`);
+    window.setTimeout(() => setAvisoCarrito(""), 2800);
+  };
+
+  const cambiarCantidad = (id: string | number, delta: number) => {
+    setCarrito(actual => actual
+      .map(item => String(item.id) === String(id) ? { ...item, cantidad: Math.min(99, item.cantidad + delta) } : item)
+      .filter(item => item.cantidad > 0));
   };
 
   const handleConfirmarPedido = async (datos: any) => {
@@ -113,6 +131,7 @@ export default function Home() {
       telefono: datos.telefono,
       correo: datos.correo || undefined,
       direccion: datos.direccion,
+      referencia: datos.referencia || undefined,
       detalles: carrito.map(item => ({ idProducto: String(item.id), cantidad: item.cantidad })),
     });
     if (!pedido?.idPedido || pedido?.type === "error") throw new Error(pedido?.listMessage?.join(" ") || "El backend no confirmó el pedido.");
@@ -139,6 +158,7 @@ export default function Home() {
         productos={productosFiltrados}
         agregarProducto={agregarProducto}
       />
+      {avisoCarrito && <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-gray-900 px-5 py-3 text-sm font-semibold text-white shadow-xl" role="status" aria-live="polite">✓ {avisoCarrito} <button className="ml-3 underline" type="button" onClick={() => setCarritoAbierto(true)}>Ver carrito</button></div>}
       {catalogoError && <div role="alert" className="catalog-error">{catalogoError}</div>}
 
       <Footer />
@@ -147,6 +167,8 @@ export default function Home() {
         abierto={carritoAbierto}
         cerrar={() => setCarritoAbierto(false)}
         carrito={carrito}
+        aumentar={(id) => cambiarCantidad(id, 1)}
+        reducir={(id) => cambiarCantidad(id, -1)}
         irAPagar={() => {
           setCarritoAbierto(false);
           setCheckoutAbierto(true);

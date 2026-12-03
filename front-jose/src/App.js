@@ -20,7 +20,10 @@ const access = {
   Caja: ['ADMIN', 'CAJERO'], Inventario: ['ADMIN'], Gastos: ['ADMIN'],
   'Web Admin': ['ADMIN'], Reportes: ['ADMIN'], Usuarios: ['ADMIN'], Comprobantes: ['ADMIN', 'CAJERO'],
 };
-const normalizarRol = rol => String(rol || '').toUpperCase().replace('ADMINISTRADOR', 'ADMIN');
+const normalizarRol = rol => {
+  const normalizado = String(rol || '').trim().toUpperCase().replace(/^ROLE_/, '');
+  return ['ADMINISTRADOR', 'AMIN'].includes(normalizado) ? 'ADMIN' : normalizado;
+};
 
 function App() {
   const { autenticado, usuario, cerrarSesion } = useAuth();

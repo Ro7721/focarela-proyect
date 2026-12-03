@@ -10,16 +10,23 @@ import com.epiis.backfocarela.model.Pedido;
 import com.epiis.backfocarela.model.Producto;
 import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.model.Cliente;
+import com.epiis.backfocarela.model.Venta;
 import com.epiis.backfocarela.repository.DetallePedidoRepo;
 import com.epiis.backfocarela.repository.PedidoRepo;
 import com.epiis.backfocarela.repository.ProductoRepo;
 import com.epiis.backfocarela.repository.UsuarioRepo;
 import com.epiis.backfocarela.repository.ClienteRepo;
+import com.epiis.backfocarela.repository.VentaRepo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.sql.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,14 +39,16 @@ public class BusinessPedido {
     private final ClienteRepo clienteRepo;
     private final ProductoRepo productoRepo;
     private final DetallePedidoRepo detallePedidoRepo;
+    private final VentaRepo ventaRepo;
 
     public BusinessPedido(PedidoRepo pedidoRepo, UsuarioRepo usuarioRepo, ClienteRepo clienteRepo,
-            ProductoRepo productoRepo, DetallePedidoRepo detallePedidoRepo) {
+            ProductoRepo productoRepo, DetallePedidoRepo detallePedidoRepo, VentaRepo ventaRepo) {
         this.pedidoRepo = pedidoRepo;
         this.usuarioRepo = usuarioRepo;
         this.clienteRepo = clienteRepo;
         this.productoRepo = productoRepo;
         this.detallePedidoRepo = detallePedidoRepo;
+        this.ventaRepo = ventaRepo;
     }
 
     private ResponseDetallePedido mapDetalle(DetallePedido detalle) {
@@ -58,6 +67,7 @@ public class BusinessPedido {
         ResponsePedido response = new ResponsePedido();
         response.success();
         response.setIdPedido(pedido.getIdPedido());
+        response.setNumeroPedido(pedido.getNumeroPedido());
         // Registros creados antes de aplicar la restricción pueden no tener relaciones.
         // La respuesta debe seguir siendo legible para que un registro antiguo no tumbe /pedido/listar.
         response.setIdCliente(pedido.getCliente() == null ? null : pedido.getCliente().getIdCliente());
@@ -129,7 +139,11 @@ public class BusinessPedido {
         guardarDetalles(pedido, request.getDetalles());
 
         pedido.setTotal(calcularTotal(pedido.getIdPedido()));
-        pedidoRepo.save(pedido);
+        pedidoRepo.saveAndFlush(pedido);
+        pedido.setNumeroPedido(pedidoRepo.obtenerNumeroPedido(pedido.getIdPedido()));
+        verificarNumeroPedido(pedido);
+
+        registrarVentaSiCompletado(pedido);
 
         ResponsePedido response = mapPedido(pedido);
         response.addMessage("Pedido registrado correctamente.");
@@ -159,7 +173,9 @@ public class BusinessPedido {
 
         guardarDetalles(pedido, request.getDetalles());
         pedido.setTotal(calcularTotal(pedido.getIdPedido()));
-        pedidoRepo.save(pedido);
+        pedidoRepo.saveAndFlush(pedido);
+        pedido.setNumeroPedido(pedidoRepo.obtenerNumeroPedido(pedido.getIdPedido()));
+        verificarNumeroPedido(pedido);
 
         ResponsePedido response = mapPedido(pedido);
         response.addMessage("Pedido registrado correctamente.");
@@ -216,6 +232,8 @@ public class BusinessPedido {
             pedido.setTotal(calcularTotal(pedido.getIdPedido()));
         }
 
+        registrarVentaSiCompletado(pedido);
+
         ResponsePedido response = mapPedido(pedido);
         response.addMessage("Pedido actualizado correctamente.");
         return response;
@@ -227,15 +245,58 @@ public class BusinessPedido {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    private void verificarNumeroPedido(Pedido pedido) {
+        if (pedido.getNumeroPedido() == null) {
+            throw new IllegalStateException("La base de datos no generó el número visible del pedido. Ejecuta la migración de numeroPedido.");
+        }
+    }
+
     @Transactional
     public ResponsePedido updateEstado(String id, String estado) {
         Pedido pedido = pedidoRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("El pedido no existe"));
         pedido.setEstado(estado);
         Pedido guardado = pedidoRepo.saveAndFlush(pedido);
+        registrarVentaSiCompletado(guardado);
         ResponsePedido response = mapPedido(guardado);
         response.addMessage("Estado del pedido actualizado correctamente.");
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public ResponsePedido consultarPublico(String numeroPedido, String telefono) {
+        String soloNumero = numeroPedido == null ? "" : numeroPedido.trim().replaceFirst("(?i)^PED-", "");
+        Pedido pedido = null;
+        try {
+            long valor = Long.parseLong(soloNumero);
+            pedido = pedidoRepo.findByNumeroPedido(valor).orElse(null);
+        } catch (NumberFormatException ignored) {
+            // Responder igual que para teléfono/código no coincidente, sin filtrar si existe.
+        }
+        if (pedido == null || pedido.getCliente() == null
+                || !telefono.equals(pedido.getCliente().getTelefono())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No encontramos un pedido que coincida con esos datos.");
+        }
+        return mapPedido(pedido);
+    }
+
+    private void registrarVentaSiCompletado(Pedido pedido) {
+        if (!"entregado".equalsIgnoreCase(pedido.getEstado())
+                || ventaRepo.existsByPedido_IdPedido(pedido.getIdPedido())) {
+            return;
+        }
+        BigDecimal total = pedido.getTotal() == null || pedido.getTotal().compareTo(BigDecimal.ZERO) <= 0
+                ? calcularTotal(pedido.getIdPedido()) : pedido.getTotal();
+        Venta venta = new Venta();
+        venta.setIdVenta(UUID.randomUUID().toString());
+        venta.setPedido(pedido);
+        venta.setFechaVenta(Date.valueOf(LocalDate.now(ZoneId.of("America/Lima"))));
+        venta.setTotal(total.doubleValue());
+        venta.setMetodoPago(pedido.getMetodoPago() == null || pedido.getMetodoPago().isBlank()
+                ? "Efectivo" : pedido.getMetodoPago());
+        venta.setEstadoPago("PAGADO");
+        ventaRepo.save(venta);
     }
 
     @Transactional

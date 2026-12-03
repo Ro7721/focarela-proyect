@@ -17,6 +17,7 @@ export default function CheckoutModal({
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
+  const [referencia, setReferencia] = useState("");
   const [correo, setCorreo] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -38,7 +39,7 @@ export default function CheckoutModal({
     setEnviando(true);
     try {
       await confirmar({
-        cliente: nombre.trim(), telefono: telefono.trim(), correo: correo.trim(), direccion: direccion.trim(),
+        cliente: nombre.trim(), telefono: telefono.trim(), correo: correo.trim(), direccion: direccion.trim(), referencia: referencia.trim(),
       });
       setError("");
     } catch (e: any) {
@@ -71,6 +72,11 @@ export default function CheckoutModal({
           </button>
 
         </div>
+
+        <section className="mb-5 rounded-xl bg-gray-50 p-4" aria-label="Resumen del pedido">
+          <h3 className="font-bold mb-2">Resumen · {carrito.reduce((suma, item) => suma + item.cantidad, 0)} productos</h3>
+          <ul className="space-y-1 max-h-32 overflow-y-auto">{carrito.map(item => <li className="flex justify-between gap-3 text-sm" key={`${item.id}-${item.tamano}`}><span>{item.cantidad} × {item.nombre}</span><span className="font-semibold">S/ {(item.precio * item.cantidad).toFixed(2)}</span></li>)}</ul>
+        </section>
 
         {/* Nombre */}
 
@@ -114,7 +120,7 @@ export default function CheckoutModal({
         </div>
 
         <div className="mb-4">
-          <label className="font-semibold">Dirección del cliente</label>
+          <label className="font-semibold">Dirección de entrega</label>
           <textarea
             required
             minLength={5}
@@ -125,6 +131,11 @@ export default function CheckoutModal({
             rows={3}
           />
 
+        </div>
+
+        <div className="mb-4">
+          <label className="font-semibold">Referencia (opcional)</label>
+          <input type="text" maxLength={255} value={referencia} onChange={e => setReferencia(e.target.value)} placeholder="Piso, color de puerta o punto cercano" className="w-full border rounded-lg p-3 mt-2" />
         </div>
 
         <div className="mb-4">

@@ -5,6 +5,20 @@ import { listarClientes, crearCliente } from '../../api/cliente/apicliente';
 import { crearPedido, listarPedidos, actualizarEstadoPedido } from '../../api/pedido/apipedido';
 import { crearVenta } from '../../api/venta/apiventa';
 import { useAuth } from '../../context/AuthContext';
+import { mostrarNumeroPedido } from '../../utils/numeroPedido';
+
+const fechaLocal = () => {
+  const hoy = new Date();
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+};
+
+const estadoSiguiente = estado => {
+  const normalizado = String(estado || '').trim().toLocaleLowerCase('es-PE');
+  if (normalizado === 'pendiente') return 'En cocina';
+  if (normalizado === 'en cocina') return 'Listo';
+  if (normalizado === 'listo') return 'Entregado';
+  return '';
+};
 
 function Pedidos() {
   const { usuario } = useAuth();
@@ -14,6 +28,7 @@ function Pedidos() {
   const [productos, setProductos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [pedidosActivos, setPedidosActivos] = useState([]);
+  const [filtroCliente, setFiltroCliente] = useState('todos');
 
   const [carrito, setCarrito] = useState([]);
   const [idCliente, setIdCliente] = useState('');
@@ -31,6 +46,7 @@ function Pedidos() {
   const [error, setError] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [pedidoActualizando, setPedidoActualizando] = useState('');
+  const [notificacion, setNotificacion] = useState('');
 
   useEffect(() => {
     cargarDatosIniciales();
@@ -61,10 +77,13 @@ function Pedidos() {
   async function cargarPedidosActivos() {
     try {
       const data = await listarPedidos();
-      const locales = (Array.isArray(data) ? data : []).map(p => ({
-        ...p,
-        cliente: p.clienteNombre || p.cliente?.nombre || clientes.find(c => c.idCliente === p.idCliente)?.nombre || (p.idCliente ? `Cliente ${String(p.idCliente).slice(0, 8)}` : 'Pedido histórico sin cliente'),
-      }));
+      const locales = (Array.isArray(data) ? data : []).map(p => {
+        const cliente = p.cliente || clientes.find(c => String(c.idCliente) === String(p.idCliente));
+        return { ...p,
+          cliente: p.clienteNombre || cliente?.nombre || (p.idCliente ? `Cliente ${String(p.idCliente).slice(0, 8)}` : 'Pedido histórico sin cliente'),
+          telefono: p.telefono || cliente?.telefono || '', direccion: p.direccion || cliente?.direccion || '',
+        };
+      });
       setPedidosActivos(locales.sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
     } catch (err) {
       console.error(err);
@@ -77,7 +96,7 @@ function Pedidos() {
       alert('Este pedido histórico no tiene un cliente asociado. Completa el registro en la base de datos antes de actualizarlo.');
       return;
     }
-    const siguiente = { Pendiente: 'En cocina', 'En cocina': 'Listo', Listo: 'Entregado' }[pedido.estado];
+    const siguiente = estadoSiguiente(pedido.estado);
     if (!siguiente) return;
 
     setPedidoActualizando(pedido.idPedido);
@@ -87,6 +106,9 @@ function Pedidos() {
         throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó el nuevo estado.');
       }
       await cargarPedidosActivos();
+      setNotificacion(siguiente === 'Entregado'
+        ? `Pedido ${mostrarNumeroPedido(pedido.numeroPedido)} finalizado. La venta quedó registrada y Caja puede contabilizar el ingreso.`
+        : `Pedido ${mostrarNumeroPedido(pedido.numeroPedido)} actualizado: ${pedido.estado} → ${siguiente}.`);
       window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
     } catch (e) {
       alert('Error al actualizar estado: ' + e.message);
@@ -100,7 +122,7 @@ function Pedidos() {
       const existe = prev.find(p => p.idProducto === producto.idProducto);
       if (existe) {
         return prev.map(p =>
-          p.idProducto === producto.idProducto ? { ...p, cantidad: p.cantidad + 1 } : p
+          p.idProducto === producto.idProducto ? { ...p, cantidad: Math.min(99, p.cantidad + 1) } : p
         );
       }
       return [...prev, { ...producto, cantidad: 1 }];
@@ -111,7 +133,14 @@ function Pedidos() {
     setCarrito(prev => prev.filter(p => p.idProducto !== idProducto));
   };
 
+  const cambiarCantidad = (idProducto, delta) => {
+    setCarrito(prev => prev.map(p => p.idProducto === idProducto
+      ? { ...p, cantidad: Math.max(0, Math.min(99, p.cantidad + delta)) }
+      : p).filter(p => p.cantidad > 0));
+  };
+
   const total = carrito.reduce((sum, p) => sum + (Number(p.precio || 0) * p.cantidad), 0);
+  const pedidosFiltrados = pedidosActivos.filter(p => filtroCliente === 'todos' || String(p.idCliente) === String(filtroCliente));
 
   async function registrarPedido() {
     if (carrito.length === 0) {
@@ -155,7 +184,7 @@ function Pedidos() {
       }
       const venta = await crearVenta({
             idPedido: resPedido.idPedido,
-            fechaVenta: new Date().toISOString().split('T')[0],
+            fechaVenta: fechaLocal(),
             total: total,
             metodoPago: metodoPago,
             estadoPago: 'PAGADO',
@@ -232,11 +261,14 @@ function Pedidos() {
               <div className="carrito-lista">
                 {carrito.map(p => (
                   <div key={p.idProducto} className="carrito-item">
-                    <span>{p.cantidad}x {p.nombre}</span>
-                    <span>
-                      S/ {(Number(p.precio) * p.cantidad).toFixed(2)}
-                      <button className="quitar-btn" onClick={() => quitarProducto(p.idProducto)}>✕</button>
-                    </span>
+                    <span className="carrito-producto-nombre">{p.nombre}<small>S/ {Number(p.precio).toFixed(2)} c/u</small></span>
+                    <div className="carrito-cantidad">
+                      <button type="button" onClick={() => cambiarCantidad(p.idProducto, -1)} aria-label={`Reducir ${p.nombre}`}>−</button>
+                      <strong>{p.cantidad}</strong>
+                      <button type="button" onClick={() => cambiarCantidad(p.idProducto, 1)} disabled={p.cantidad >= 99} aria-label={`Aumentar ${p.nombre}`}>+</button>
+                      <b>S/ {(Number(p.precio) * p.cantidad).toFixed(2)}</b>
+                      <button type="button" className="quitar-btn" onClick={() => quitarProducto(p.idProducto)} aria-label={`Quitar ${p.nombre}`}>×</button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -292,7 +324,7 @@ function Pedidos() {
             {comprobante === 'Ticket' && <div className="form-field"><label htmlFor="dni-ticket">DNI del cliente</label><input id="dni-ticket" value={dniCliente} onChange={e => setDniCliente(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" maxLength={8} required /></div>}
             {comprobante === 'Factura' && <div className="form-row"><div className="form-field"><label htmlFor="ruc-factura">RUC (11 dígitos)</label><input id="ruc-factura" value={rucCliente} onChange={e => setRucCliente(e.target.value.replace(/\D/g, '').slice(0, 11))} inputMode="numeric" maxLength={11} required /></div><div className="form-field"><label htmlFor="razon-social">Razón social</label><input id="razon-social" value={razonSocialCliente} onChange={e => setRazonSocialCliente(e.target.value)} maxLength={150} required /></div></div>}
 
-            <button className="registrar-btn" onClick={registrarPedido} disabled={enviando}>
+            <button type="button" className="registrar-btn" onClick={registrarPedido} disabled={enviando}>
               {enviando ? 'Procesando...' : '🍕 Confirmar y Enviar Pedido'}
             </button>
             <p className="registrar-nota">
@@ -304,7 +336,9 @@ function Pedidos() {
 
       {!cargando && !error && vista === 'activos' && (
         <div className="menu-card">
-          {pedidosActivos.length === 0 ? (
+          {notificacion && <div className="pedido-notificacion" role="status"><span>✓</span>{notificacion}<button type="button" onClick={() => setNotificacion('')} aria-label="Cerrar notificación">×</button></div>}
+          <div className="pedido-filtros"><label>Filtrar por cliente<select value={filtroCliente} onChange={e => setFiltroCliente(e.target.value)}><option value="todos">Todos los clientes</option>{clientes.map(c => <option key={c.idCliente} value={c.idCliente}>{c.nombre} · {c.telefono}</option>)}</select></label><button type="button" className="pedido-recargar" onClick={cargarPedidosActivos}>Actualizar pedidos</button></div>
+          {pedidosFiltrados.length === 0 ? (
             <p>No hay pedidos pendientes en este momento.</p>
           ) : (
             <table className="usuarios-table">
@@ -319,10 +353,10 @@ function Pedidos() {
                 </tr>
               </thead>
               <tbody>
-                {pedidosActivos.map(p => (
+                {pedidosFiltrados.map(p => (
                   <tr key={p.idPedido}>
                     <td>
-                      <b>{p.idPedido}</b>
+                      <b>{mostrarNumeroPedido(p.numeroPedido)}</b>
                       <div className="info-extra">{p.fecha ? new Date(p.fecha).toLocaleString('es-PE') : '-'}</div>
                     </td>
                     <td>
@@ -335,13 +369,13 @@ function Pedidos() {
                       </span>
                     </td>
                     <td>
-                      {(p.detalles || []).map(d => `${d.cantidad}x ${d.productoNombre || d.nombre || 'Item'}`).join(', ')}
+                      <details className="pedido-detalles"><summary>{(p.detalles || []).reduce((suma, d) => suma + Number(d.cantidad || 0), 0)} unidades · Ver detalle</summary><ul>{(p.detalles || []).map((d, index) => <li key={d.idDetalle || index}><span>{d.cantidad} × {d.productoNombre || d.nombre || 'Producto'}</span><small>S/ {Number(d.precioUnitario || 0).toFixed(2)} c/u · S/ {Number(d.subtotal ?? (Number(d.precioUnitario || 0) * Number(d.cantidad || 0))).toFixed(2)}</small></li>)}</ul><small>{p.tipoEntrega || 'Atención'}{p.metodoPago ? ` · ${p.metodoPago}` : ''}{p.nota ? ` · ${p.nota}` : ''}</small></details>
                     </td>
                     <td>S/ {Number(p.total || 0).toFixed(2)}</td>
                     <td>
-                      {p.estado !== 'Entregado' ? (
-                        <button className="accion-btn" onClick={() => avanzarEstado(p)} disabled={!p.idCliente || pedidoActualizando === p.idPedido} title={!p.idCliente ? 'El pedido no tiene cliente asociado' : 'Avanzar al siguiente estado'}>
-                          {pedidoActualizando === p.idPedido ? 'Guardando…' : 'Avanzar Estado'}
+                      {String(p.estado || '').trim().toLocaleLowerCase('es-PE') !== 'entregado' ? (
+                        <button className="accion-btn" onClick={() => avanzarEstado(p)} disabled={!p.idCliente || !estadoSiguiente(p.estado) || pedidoActualizando === p.idPedido} title={!p.idCliente ? 'El pedido no tiene cliente asociado' : 'Avanzar al siguiente estado'}>
+                          {pedidoActualizando === p.idPedido ? 'Guardando…' : `→ ${{ 'pendiente': 'Enviar a cocina', 'en cocina': 'Marcar listo', 'listo': 'Marcar entregado' }[String(p.estado || '').trim().toLocaleLowerCase('es-PE')] || 'Avanzar'}`}
                         </button>
                       ) : (
                         <span style={{ color: '#2e7d32', fontWeight: 'bold' }}>✓ Completado</span>

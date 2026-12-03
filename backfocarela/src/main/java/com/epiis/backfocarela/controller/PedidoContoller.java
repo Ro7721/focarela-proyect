@@ -17,6 +17,7 @@ import com.epiis.backfocarela.business.BusinessPedido;
 import com.epiis.backfocarela.dto.request.RequestPedido;
 import com.epiis.backfocarela.dto.request.RequestEstadoPedido;
 import com.epiis.backfocarela.dto.request.RequestPedidoPublico;
+import com.epiis.backfocarela.dto.request.RequestConsultaPedidoPublico;
 import com.epiis.backfocarela.dto.response.ResponsePedido;
 
 @RestController
@@ -41,6 +42,12 @@ public class PedidoContoller {
     public ResponseEntity<ResponsePedido> insertarPublico(
             @jakarta.validation.Valid @RequestBody RequestPedidoPublico request) {
         return ResponseEntity.ok(businessPedido.insertPublico(request));
+    }
+
+    @PostMapping(path = "publico/consulta")
+    public ResponseEntity<ResponsePedido> consultarPublico(
+            @jakarta.validation.Valid @RequestBody RequestConsultaPedidoPublico request) {
+        return ResponseEntity.ok(businessPedido.consultarPublico(request.getNumeroPedido(), request.getTelefono()));
     }
 
     // Listar todos

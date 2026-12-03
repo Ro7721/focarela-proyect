@@ -12,6 +12,7 @@ import java.util.List;
 @Setter
 public class ResponsePedido extends GenericResponse {
     private String idPedido;
+    private Long numeroPedido;
     private String idCliente;
     private String idUsuario;
     private LocalDateTime fecha;
