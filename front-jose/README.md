@@ -10,7 +10,7 @@ Panel de operación y catálogo web para el backend Spring Boot de Focarela.
 4. Copia `.env.example` a `.env.local` y ajusta `REACT_APP_API_URL` si el backend no usa `http://localhost:8080`.
 5. Ejecuta `npm install` y `npm start`.
 
-La especificación de endpoints y esquemas está en `../backfocarela/src/main/resources/static/openapi.yaml`. Los servicios de `src/api` usan esa API; `src/api/axiosClient.js` añade el JWT, serializa parámetros y normaliza errores HTTP.
+La especificación de endpoints y esquemas está en `../backfocarela/src/main/resources/static/openapi.yaml`. Los servicios de `src/api` usan esa API; `src/api/api.js` añade el JWT, serializa parámetros y normaliza errores HTTP.
 
 ## Autenticación y permisos
 

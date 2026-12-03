@@ -39,6 +39,14 @@ function App() {
     };
   }, [cerrarSesion]);
 
+  // NUEVO: si ya hay sesión y entra a /admin/login, redirigir a /admin
+  useEffect(() => {
+    if (autenticado && path === ADMIN_LOGIN_PATH) {
+      window.history.replaceState({}, '', ADMIN_BASE_PATH);
+      setPath(ADMIN_BASE_PATH);
+    }
+  }, [autenticado, path]);
+
   const navegar = (nuevoPath, reemplazar = false) => {
     if (window.location.pathname !== nuevoPath) {
       window.history[reemplazar ? 'replaceState' : 'pushState']({}, '', nuevoPath);
@@ -47,7 +55,9 @@ function App() {
   };
 
   if (path === '/') return <Home />;
-  if (path === ADMIN_LOGIN_PATH || !autenticado) {
+
+  // CAMBIADO: antes era (path === ADMIN_LOGIN_PATH || !autenticado)
+  if (!autenticado) {
     return <Login aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''} onLogin={() => { setSesionExpirada(false); setPagina('Dashboard'); navegar(ADMIN_BASE_PATH, true); }} />;
   }
 

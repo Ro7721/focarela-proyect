@@ -1,20 +1,29 @@
 import environment from '../environment/environment';
+import { leerSesion, borrarSesion, notificarSesionExpirada } from '../utils/Session';
 
 const baseURL = (process.env.REACT_APP_API_URL || environment.api_url || '').replace(/\/$/, '');
+const LOGIN_PATH = '/usuario/login';
 
+// Solo déjalo si el back permite estos GET sin token. Si no, haz que devuelva false siempre.
 function esLecturaPublica(path, method) {
   if (method !== 'GET') return false;
   return path.startsWith('/producto/') || path === '/categoria/listar';
 }
 
 async function request(method, path, body, config = {}) {
-  const query = config.params ? new URLSearchParams(Object.entries(config.params).filter(([, value]) => value !== undefined && value !== null).map(([key, value]) => [key, String(value)])).toString() : '';
+  const query = config.params
+    ? new URLSearchParams(
+        Object.entries(config.params)
+          .filter(([, v]) => v !== undefined && v !== null)
+          .map(([k, v]) => [k, String(v)])
+      ).toString()
+    : '';
   const urlPath = query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path;
+
   const headers = { Accept: 'application/json', ...config.headers };
-  const token = (() => {
-    try { return JSON.parse(sessionStorage.getItem('focarela_session') || 'null')?.token; } catch { return null; }
-  })();
-  if (!token && path !== '/usuario/login' && !esLecturaPublica(path, method)) {
+  const token = leerSesion()?.token || null;
+
+  if (!token && path !== LOGIN_PATH && !esLecturaPublica(path, method)) {
     const error = new Error('Inicia sesión para consultar los datos del sistema.');
     error.response = { status: 401, data: null };
     throw error;
@@ -36,18 +45,29 @@ async function request(method, path, body, config = {}) {
   }
 
   const contentType = response.headers.get('content-type') || '';
-  const data = response.status === 204 ? null : contentType.includes('application/json')
-    ? await response.json().catch(() => null)
-    : contentType.includes('application/pdf') || contentType.startsWith('image/')
-      ? await response.blob()
-      : await response.text();
+  const data = response.status === 204
+    ? null
+    : contentType.includes('application/json')
+      ? await response.json().catch(() => null)
+      : contentType.includes('application/pdf') || contentType.startsWith('image/')
+        ? await response.blob()
+        : await response.text();
 
-  if (response.status === 401 && path !== '/usuario/login') {
-    sessionStorage.removeItem('focarela_session');
-    window.dispatchEvent(new Event('focarela:sesion-expirada'));
+  // 401 con token enviado = token vencido, inválido o usuario desactivado
+  if (response.status === 401 && path !== LOGIN_PATH && token) {
+    borrarSesion();
+    notificarSesionExpirada();
   }
+
   if (!response.ok) {
-    const message = data?.listMessage?.join(' ') || data?.message || data?.error || (typeof data === 'string' && data) || `Error ${response.status}`;
+    const textoError = typeof data === 'string' ? data : '';
+    let message =
+      data?.listMessage?.join(' ') || data?.message || data?.error || textoError || '';
+    if (!message) {
+      if (response.status === 403) message = 'No tienes permisos para realizar esta acción.';
+      else if (response.status === 401) message = 'Credenciales inválidas o sesión no válida.';
+      else message = `Error ${response.status}`;
+    }
     const error = new Error(message);
     error.response = { status: response.status, data };
     throw error;

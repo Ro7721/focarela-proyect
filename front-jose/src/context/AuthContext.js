@@ -1,56 +1,78 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  SESSION_KEY, leerSesion, guardarSesion, borrarSesion,
+  decodificarJwt, notificarSesionExpirada,
+} from '../utils/Session';
 
 const AuthContext = createContext(null);
-const SESSION_KEY = 'focarela_session';
-
-function leerSesion() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-    if (!value?.token || !value?.expiresAt || Date.parse(value.expiresAt) <= Date.now()) {
-      sessionStorage.removeItem(SESSION_KEY);
-      return null;
-    }
-    return value;
-  } catch {
-    sessionStorage.removeItem(SESSION_KEY);
-    return null;
-  }
-}
 
 export function AuthProvider({ children }) {
   const [sesion, setSesion] = useState(leerSesion);
+
+  const expirar = useCallback(() => {
+    borrarSesion();
+    setSesion(null);
+    notificarSesionExpirada();
+  }, []);
+
+  // Temporizador de expiración
   useEffect(() => {
     if (!sesion) return undefined;
     const tiempo = Date.parse(sesion.expiresAt) - Date.now();
-    if (tiempo <= 0) {
-      sessionStorage.removeItem(SESSION_KEY); setSesion(null);
-      window.dispatchEvent(new Event('focarela:sesion-expirada'));
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      sessionStorage.removeItem(SESSION_KEY); setSesion(null);
-      window.dispatchEvent(new Event('focarela:sesion-expirada'));
-    }, tiempo);
+    if (tiempo <= 0) { expirar(); return undefined; }
+    const timer = window.setTimeout(expirar, tiempo);
     return () => window.clearTimeout(timer);
-  }, [sesion]);
+  }, [sesion, expirar]);
+
+  // Los timers se atrasan si el PC se suspende: revisar al volver a la pestaña
+  useEffect(() => {
+    if (!sesion) return undefined;
+    const revisar = () => {
+      if (document.visibilityState === 'visible' && Date.parse(sesion.expiresAt) <= Date.now()) expirar();
+    };
+    document.addEventListener('visibilitychange', revisar);
+    window.addEventListener('focus', revisar);
+    return () => {
+      document.removeEventListener('visibilitychange', revisar);
+      window.removeEventListener('focus', revisar);
+    };
+  }, [sesion, expirar]);
+
+  // Sincronizar sesión entre pestañas (localStorage)
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === SESSION_KEY || e.key === null) setSesion(leerSesion());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const iniciarSesion = useCallback((datos) => {
     if (!datos?.token) throw new Error('El servidor no devolvió un token de acceso.');
-    const siguiente = { ...datos, expiresAt: datos.expiresAt || new Date(Date.now() + 15 * 60 * 1000).toISOString() };
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(siguiente));
+    const expJwt = decodificarJwt(datos.token)?.exp;
+    const expiresAt =
+      datos.expiresAt ||
+      (expJwt ? new Date(expJwt * 1000).toISOString() : new Date(Date.now() + 15 * 60 * 1000).toISOString());
+    const siguiente = { ...datos, expiresAt };
+    guardarSesion(siguiente);
     setSesion(siguiente);
   }, []);
+
   const cerrarSesion = useCallback(() => {
-    sessionStorage.removeItem(SESSION_KEY);
+    borrarSesion();
     setSesion(null);
   }, []);
 
   const value = useMemo(() => ({
-    usuario: sesion ? { ...sesion, nombreCompleto: `${sesion.nombre || ''} ${sesion.apellido || ''}`.trim() } : null,
+    usuario: sesion
+      ? { ...sesion, nombreCompleto: `${sesion.nombre || ''} ${sesion.apellido || ''}`.trim() }
+      : null,
     token: sesion?.token || null,
     iniciarSesion,
     cerrarSesion,
     autenticado: Boolean(sesion),
   }), [sesion, iniciarSesion, cerrarSesion]);
+
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

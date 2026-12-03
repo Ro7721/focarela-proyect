@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import api from '../../api/axiosClient';
+import api from '../../api/api';
 import { listarVentas } from '../../api/venta/apiventa';
 
 function Comprobantes() {
