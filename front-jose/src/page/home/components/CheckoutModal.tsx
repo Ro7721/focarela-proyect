@@ -25,11 +25,12 @@ export default function CheckoutModal({
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim() || !/^\d{9}$/.test(telefono.trim())) {
+    if (!carrito.length) { setError("Agrega al menos un producto antes de confirmar el pedido."); return; }
+    if (nombre.trim().length < 2 || nombre.trim().length > 255 || !/^\d{9}$/.test(telefono.trim())) {
       setError("Ingresa tu nombre y un teléfono válido de 9 dígitos.");
       return;
     }
-    if (!direccion.trim()) {
+    if (direccion.trim().length < 5 || direccion.trim().length > 255) {
       setError("Ingresa la dirección del cliente.");
       return;
     }
@@ -84,6 +85,8 @@ export default function CheckoutModal({
           <input
             required
             type="text"
+            minLength={2}
+            maxLength={255}
             value={nombre}
             onChange={(e)=>setNombre(e.target.value)}
             className="w-full border rounded-lg p-3 mt-2"
@@ -114,6 +117,8 @@ export default function CheckoutModal({
           <label className="font-semibold">Dirección del cliente</label>
           <textarea
             required
+            minLength={5}
+            maxLength={255}
             value={direccion}
             onChange={(e)=>setDireccion(e.target.value)}
             className="w-full border rounded-lg p-3 mt-2"

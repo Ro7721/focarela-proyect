@@ -200,7 +200,8 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Listar productos
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      security: []
+      x-required-roles: []
       responses:
         '200':
           description: Productos registrados.
@@ -214,7 +215,8 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Consultar producto por ID
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      security: []
+      x-required-roles: []
       parameters:
         - $ref: '#/components/parameters/IdProducto'
       responses:
@@ -228,7 +230,8 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Buscar productos por nombre
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      security: []
+      x-required-roles: []
       parameters:
         - name: nombre
           in: query
@@ -248,7 +251,8 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Listar productos por categoria
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      security: []
+      x-required-roles: []
       parameters:
         - $ref: '#/components/parameters/IdCategoria'
       responses:
@@ -299,7 +303,8 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Listar categorias de producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      security: []
+      x-required-roles: []
       responses:
         '200':
           description: Categorias registradas.
@@ -477,6 +482,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PedidoResponse'
+  /pedido/publico:
+    post:
+      tags: [Pedidos]
+      summary: Registrar un pedido de cliente sin iniciar sesión
+      description: Valida los datos del cliente y calcula el total usando los precios vigentes de los productos.
+      security: []
+      x-required-roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PedidoPublicoRequest'
+      responses:
+        '200':
+          description: Pedido guardado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+        '400':
+          description: Datos del cliente o detalle inválidos.
   /pedido/listar:
     get:
       tags: [Pedidos]
@@ -537,6 +564,31 @@ paths:
       responses:
         '200':
           description: Pedido actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoResponse'
+  /pedido/{idPedido}/estado:
+    patch:
+      tags: [Pedidos]
+      summary: Actualizar únicamente el estado de un pedido
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - $ref: '#/components/parameters/IdPedido'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado:
+                  type: string
+                  enum: [Pendiente, En cocina, Listo, Entregado, Cancelado]
+      responses:
+        '200':
+          description: Estado guardado en la base de datos.
           content:
             application/json:
               schema:
@@ -1608,6 +1660,10 @@ components:
           format: email
         direccion:
           type: string
+        dni:
+          type: string
+        referencia:
+          type: string
     ClienteResponse:
       allOf:
         - $ref: '#/components/schemas/GenericResponse'
@@ -1622,6 +1678,10 @@ components:
             correo:
               type: string
             direccion:
+              type: string
+            dni:
+              type: string
+            referencia:
               type: string
     PedidoDetailRequest:
       type: object
@@ -1640,8 +1700,44 @@ components:
           type: string
         estado:
           type: string
+        metodoPago:
+          type: string
+        nota:
+          type: string
+        tipoEntrega:
+          type: string
         detalles:
           type: array
+          items:
+            $ref: '#/components/schemas/PedidoDetailRequest'
+    PedidoPublicoRequest:
+      type: object
+      required: [nombre, telefono, direccion, detalles]
+      properties:
+        nombre:
+          type: string
+          minLength: 2
+          maxLength: 255
+        telefono:
+          type: string
+          pattern: '^[0-9]{9}$'
+        correo:
+          type: string
+          format: email
+        direccion:
+          type: string
+          minLength: 5
+          maxLength: 255
+        referencia:
+          type: string
+          maxLength: 255
+        nota:
+          type: string
+          maxLength: 255
+        detalles:
+          type: array
+          minItems: 1
+          maxItems: 50
           items:
             $ref: '#/components/schemas/PedidoDetailRequest'
     DetallePedido:
@@ -1674,6 +1770,12 @@ components:
               type: string
               format: date-time
             estado:
+              type: string
+            metodoPago:
+              type: string
+            nota:
+              type: string
+            tipoEntrega:
               type: string
             detalles:
               type: array

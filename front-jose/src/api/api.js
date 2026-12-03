@@ -10,6 +10,14 @@ function esLecturaPublica(path, method) {
   return path.startsWith('/producto/') || path === '/categoria/listar';
 }
 
+function esEscrituraPublica(path, method) {
+  return method === 'POST' && path === '/pedido/publico';
+}
+
+function esEscrituraPublica(path, method) {
+  return method === 'POST' && path === '/pedido/publico';
+}
+
 async function request(method, path, body, config = {}) {
   const query = config.params
     ? new URLSearchParams(
@@ -23,7 +31,7 @@ async function request(method, path, body, config = {}) {
   const headers = { Accept: 'application/json', ...config.headers };
   const token = leerSesion()?.token || null;
 
-  if (!token && path !== LOGIN_PATH && !esLecturaPublica(path, method)) {
+  if (!token && path !== LOGIN_PATH && !esLecturaPublica(path, method) && !esEscrituraPublica(path, method)) {
     const error = new Error('Inicia sesión para consultar los datos del sistema.');
     error.response = { status: 401, data: null };
     throw error;
@@ -79,6 +87,7 @@ const api = {
   get: (path, config) => request('GET', path, undefined, config),
   post: (path, body, config) => request('POST', path, body, config),
   put: (path, body, config) => request('PUT', path, body, config),
+  patch: (path, body, config) => request('PATCH', path, body, config),
   delete: (path, config) => request('DELETE', path, undefined, config),
 };
 

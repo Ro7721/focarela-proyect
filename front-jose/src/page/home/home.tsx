@@ -12,9 +12,7 @@ import OrderSuccess from "./components/OrderSuccessModal";
 import OrdersModal from "./components/OrdersModal";
 import { listarProductos } from "../../api/producto/apiproducto";
 import { listarCategorias } from "../../api/categoriap/apicategoriap";
-import { crearCliente, listarClientes } from "../../api/cliente/apicliente";
-import { crearPedido } from "../../api/pedido/apipedido";
-import { useAuth } from "../../context/AuthContext";
+import { crearPedidoPublico } from "../../api/pedido/apipedido";
 
 export interface Producto {
   id: string | number;
@@ -35,7 +33,6 @@ export interface ItemCarrito {
 }
 
 export default function Home() {
-  const { usuario, autenticado } = useAuth();
   const [categoria, setCategoria] = useState("todos");
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Array<{ idCategoria: string; nombre: string }>>([]);
@@ -110,26 +107,16 @@ export default function Home() {
   };
 
   const handleConfirmarPedido = async (datos: any) => {
-    if (!autenticado || !usuario?.idUsuario) throw new Error("Inicia sesión con una cuenta autorizada para registrar pedidos.");
     if (!carrito.length || carrito.some(item => !productos.some(p => String(p.id) === String(item.id)))) throw new Error("El carrito contiene productos que ya no están disponibles.");
-    const total = carrito.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
-    let idClienteDb = "";
-    const clientesDb = await listarClientes();
-    const cliExistente = (clientesDb || []).find((c: any) => c.telefono === datos.telefono);
-    if (cliExistente?.idCliente) idClienteDb = cliExistente.idCliente;
-    else {
-      const nuevoCli = await crearCliente({ nombre: datos.cliente, telefono: datos.telefono, correo: datos.correo || undefined, direccion: datos.direccion });
-      idClienteDb = nuevoCli?.idCliente;
-    }
-    if (!idClienteDb) throw new Error("El backend no devolvió el identificador del cliente.");
-    const pedido = await crearPedido({
-      idCliente: idClienteDb,
-      idUsuario: usuario.idUsuario,
-      estado: "Pendiente",
+    const pedido = await crearPedidoPublico({
+      nombre: datos.cliente,
+      telefono: datos.telefono,
+      correo: datos.correo || undefined,
+      direccion: datos.direccion,
       detalles: carrito.map(item => ({ idProducto: String(item.id), cantidad: item.cantidad })),
     });
-    if (!pedido?.idPedido) throw new Error(pedido?.listMessage?.join(" ") || "El backend no confirmó el pedido.");
-    setUltimoPedido({ ...pedido, total, fecha: pedido.fecha || new Date().toISOString() });
+    if (!pedido?.idPedido || pedido?.type === "error") throw new Error(pedido?.listMessage?.join(" ") || "El backend no confirmó el pedido.");
+    setUltimoPedido({ ...pedido, fecha: pedido.fecha || new Date().toISOString() });
     setCheckoutAbierto(false);
     setPedidoConfirmado(true);
   };

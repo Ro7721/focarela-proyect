@@ -12,7 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 @Entity
-@Table(name = "Caja")
+@Table(name = "caja")
 @Getter
 @Setter
 public class Caja {

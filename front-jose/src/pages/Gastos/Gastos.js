@@ -62,6 +62,14 @@ function Gastos() {
       alert('Por favor completa al menos la fecha y el monto.');
       return;
     }
+    if (montoNum > 100000000 || (monto.split('.')[1] || '').length > 2) {
+      alert('El monto debe tener como máximo dos decimales y ser menor a S/ 100,000,000.');
+      return;
+    }
+    if (descripcion.trim().length > 255) {
+      alert('La descripción admite hasta 255 caracteres.');
+      return;
+    }
     const catId = categoriaSeleccionada || (categorias[0] && categorias[0].idCategoriaGasto);
     if (!catId) {
       alert('Por favor selecciona una categoría de gasto.');
@@ -72,23 +80,25 @@ function Gastos() {
       idCategoriaGasto: catId,
       monto: montoNum,
       fecha: fecha,
-      descripcion: descripcion || '-',
+      descripcion: descripcion.trim() || '-',
     };
 
     setGuardando(true);
     try {
       if (editandoId) {
-        await actualizarGasto(editandoId, payload);
+        const result = await actualizarGasto(editandoId, payload);
+        if (result?.type === 'error') throw new Error(result.listMessage?.join(' ') || 'La actualización fue rechazada.');
         alert('Gasto actualizado correctamente.');
       } else {
-        await crearGasto(payload);
+        const result = await crearGasto(payload);
+        if (result?.type === 'error' || !result?.idGasto) throw new Error(result?.listMessage?.join(' ') || 'El servidor no confirmó el gasto.');
         alert('Gasto registrado con éxito.');
       }
       setFecha(new Date().toISOString().split('T')[0]);
       setMonto('');
       setDescripcion('');
       setEditandoId(null);
-      cargarDatos();
+      await cargarDatos();
     } catch (e) {
       alert('Error al guardar gasto: ' + e.message);
     } finally { setGuardando(false); }

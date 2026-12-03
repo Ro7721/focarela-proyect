@@ -15,11 +15,11 @@ export default function ProductCard({
 
   return (
 
-    <div className="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl hover:scale-105 duration-300">
+    <div className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-lg hover:-translate-y-0.5 duration-200">
 
       {/* Imagen */}
 
-      <div className="h-52 overflow-hidden">
+      <div className="h-40 overflow-hidden">
 
         <img
           src={producto.imagen}
@@ -31,23 +31,23 @@ export default function ProductCard({
 
       {/* Información */}
 
-      <div className="p-6">
+      <div className="p-4">
 
-        <h2 className="text-2xl font-bold text-gray-800">
+        <h2 className="text-xl font-bold text-gray-800">
 
           {producto.nombre}
 
         </h2>
 
-        <p className="text-gray-500 mt-2 h-12">
+        <p className="text-sm text-gray-500 mt-1 h-10 line-clamp-2">
 
           {producto.descripcion}
 
         </p>
 
-        <div className="flex justify-between items-center mt-6">
+        <div className="flex justify-between items-center mt-4">
 
-          <span className="text-2xl font-bold text-red-700">
+          <span className="text-xl font-bold text-red-700">
 
             S/. {precioFinal}
 
@@ -55,7 +55,7 @@ export default function ProductCard({
 
           <button
             onClick={() => agregarProducto(producto)}
-            className="bg-red-700 hover:bg-red-800 text-white px-6 py-3 rounded-xl font-semibold"
+            className="bg-red-700 hover:bg-red-800 text-white px-4 py-2 rounded-lg font-semibold text-sm"
           >
 
             Agregar

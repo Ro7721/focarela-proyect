@@ -14,7 +14,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "Producto")
+@Table(name = "producto")
 public class Producto {
     @Id
     private String idProducto;

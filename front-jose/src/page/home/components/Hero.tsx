@@ -30,9 +30,6 @@ export default function Hero({
 </div>
 
           <div className="flex items-center gap-4">
-
-            <a href="/admin/login" className="font-semibold hover:text-red-700">Acceso al personal</a>
-
             <button
               className="font-semibold hover:text-red-700"
             >

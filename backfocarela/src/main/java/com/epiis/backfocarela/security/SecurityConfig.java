@@ -50,6 +50,7 @@ public class SecurityConfig {
                         // El catálogo es público para que los clientes puedan explorar antes de iniciar sesión.
                         // Las operaciones de escritura de producto y categoría siguen protegidas abajo.
                         .requestMatchers(HttpMethod.GET, "/producto/**", "/categoria/listar").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/pedido/publico").permitAll()
                         .requestMatchers("/usuario/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/venta/eliminar/**").hasRole("ADMIN")
                         .requestMatchers("/venta/**", "/comprobante/**")

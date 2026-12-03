@@ -12,4 +12,6 @@ public class ResponseCliente extends GenericResponse {
     private String telefono;
     private String correo;
     private String direccion;
+    private String dni;
+    private String referencia;
 }

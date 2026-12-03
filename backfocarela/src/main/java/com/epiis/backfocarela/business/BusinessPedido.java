@@ -2,6 +2,7 @@ package com.epiis.backfocarela.business;
 
 import com.epiis.backfocarela.dto.request.RequestDetallePedido;
 import com.epiis.backfocarela.dto.request.RequestPedido;
+import com.epiis.backfocarela.dto.request.RequestPedidoPublico;
 import com.epiis.backfocarela.dto.response.ResponseDetallePedido;
 import com.epiis.backfocarela.dto.response.ResponsePedido;
 import com.epiis.backfocarela.model.DetallePedido;
@@ -63,6 +64,9 @@ public class BusinessPedido {
         response.setIdUsuario(pedido.getUsuario() == null ? null : pedido.getUsuario().getIdUsuario());
         response.setFecha(pedido.getFecha());
         response.setEstado(pedido.getEstado());
+        response.setMetodoPago(pedido.getMetodoPago());
+        response.setNota(pedido.getNota());
+        response.setTipoEntrega(pedido.getTipoEntrega());
 
         List<ResponseDetallePedido> detalles = detallePedidoRepo
                 .findByPedido_IdPedido(pedido.getIdPedido())
@@ -71,9 +75,11 @@ public class BusinessPedido {
                 .collect(Collectors.toList());
 
         response.setDetalles(detalles);
-        response.setTotal(detalles.stream()
+        BigDecimal totalDetalles = detalles.stream()
                 .map(ResponseDetallePedido::getSubtotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        response.setTotal(pedido.getTotal() == null || pedido.getTotal().compareTo(BigDecimal.ZERO) == 0
+                ? totalDetalles : pedido.getTotal());
 
         return response;
     }
@@ -85,6 +91,9 @@ public class BusinessPedido {
         for (RequestDetallePedido item : detalles) {
             Producto producto = productoRepo.findById(item.getIdProducto())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado: " + item.getIdProducto()));
+            if (!Boolean.TRUE.equals(producto.getEstado())) {
+                throw new RuntimeException("El producto ya no está disponible: " + producto.getNombre());
+            }
 
             DetallePedido detalle = new DetallePedido();
             detalle.setIdDetalle(UUID.randomUUID().toString());
@@ -103,17 +112,54 @@ public class BusinessPedido {
 
         Cliente cliente = clienteRepo.findById(request.getIdCliente())
                 .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
-        Usuario usuario = usuarioRepo.findById(request.getIdUsuario())
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+        Usuario usuario = request.getIdUsuario() == null || request.getIdUsuario().isBlank()
+                ? null : usuarioRepo.findById(request.getIdUsuario())
+                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
 
         pedido.setCliente(cliente);
         pedido.setUsuario(usuario);
         pedido.setFecha(LocalDateTime.now());
         pedido.setEstado(request.getEstado());
+        pedido.setMetodoPago(request.getMetodoPago());
+        pedido.setNota(request.getNota());
+        pedido.setTipoEntrega(request.getTipoEntrega());
 
         pedidoRepo.save(pedido);
 
         guardarDetalles(pedido, request.getDetalles());
+
+        pedido.setTotal(calcularTotal(pedido.getIdPedido()));
+        pedidoRepo.save(pedido);
+
+        ResponsePedido response = mapPedido(pedido);
+        response.addMessage("Pedido registrado correctamente.");
+        return response;
+    }
+
+    @Transactional
+    public ResponsePedido insertPublico(RequestPedidoPublico request) {
+        Cliente cliente = new Cliente();
+        cliente.setIdCliente(UUID.randomUUID().toString());
+        cliente.setNombre(request.getNombre().trim());
+        cliente.setTelefono(request.getTelefono().trim());
+        cliente.setCorreo(request.getCorreo() == null || request.getCorreo().isBlank() ? null : request.getCorreo().trim());
+        cliente.setDireccion(request.getDireccion().trim());
+        cliente.setReferencia(request.getReferencia() == null ? null : request.getReferencia().trim());
+        clienteRepo.save(cliente);
+
+        Pedido pedido = new Pedido();
+        pedido.setIdPedido(UUID.randomUUID().toString());
+        pedido.setCliente(cliente);
+        pedido.setUsuario(null);
+        pedido.setFecha(LocalDateTime.now());
+        pedido.setEstado("Pendiente");
+        pedido.setTipoEntrega("Delivery");
+        pedido.setNota(request.getNota() == null ? null : request.getNota().trim());
+        pedidoRepo.save(pedido);
+
+        guardarDetalles(pedido, request.getDetalles());
+        pedido.setTotal(calcularTotal(pedido.getIdPedido()));
+        pedidoRepo.save(pedido);
 
         ResponsePedido response = mapPedido(pedido);
         response.addMessage("Pedido registrado correctamente.");
@@ -150,12 +196,16 @@ public class BusinessPedido {
 
         Cliente cliente = clienteRepo.findById(request.getIdCliente())
                 .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
-        Usuario usuario = usuarioRepo.findById(request.getIdUsuario())
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+        Usuario usuario = request.getIdUsuario() == null || request.getIdUsuario().isBlank()
+                ? pedido.getUsuario() : usuarioRepo.findById(request.getIdUsuario())
+                        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
 
         pedido.setCliente(cliente);
         pedido.setUsuario(usuario);
         pedido.setEstado(request.getEstado());
+        pedido.setMetodoPago(request.getMetodoPago());
+        pedido.setNota(request.getNota());
+        pedido.setTipoEntrega(request.getTipoEntrega());
 
         pedidoRepo.save(pedido);
 
@@ -163,10 +213,28 @@ public class BusinessPedido {
         if (request.getDetalles() != null) {
             detallePedidoRepo.deleteByPedido_IdPedido(pedido.getIdPedido());
             guardarDetalles(pedido, request.getDetalles());
+            pedido.setTotal(calcularTotal(pedido.getIdPedido()));
         }
 
         ResponsePedido response = mapPedido(pedido);
         response.addMessage("Pedido actualizado correctamente.");
+        return response;
+    }
+
+    private BigDecimal calcularTotal(String idPedido) {
+        return detallePedidoRepo.findByPedido_IdPedido(idPedido).stream()
+                .map(d -> d.getProducto().getPrecio().multiply(BigDecimal.valueOf(d.getCantidad())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Transactional
+    public ResponsePedido updateEstado(String id, String estado) {
+        Pedido pedido = pedidoRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("El pedido no existe"));
+        pedido.setEstado(estado);
+        Pedido guardado = pedidoRepo.saveAndFlush(pedido);
+        ResponsePedido response = mapPedido(guardado);
+        response.addMessage("Estado del pedido actualizado correctamente.");
         return response;
     }
 

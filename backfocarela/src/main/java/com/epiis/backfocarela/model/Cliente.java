@@ -9,7 +9,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "Cliente")
+@Table(name = "cliente")
 public class Cliente {
     @Id
     private String idCliente;
@@ -17,4 +17,6 @@ public class Cliente {
     private String telefono;
     private String correo; 
     private String direccion;
+    private String dni;
+    private String referencia;
 }

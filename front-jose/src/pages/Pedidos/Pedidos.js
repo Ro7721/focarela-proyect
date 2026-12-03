@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './Pedidos.css';
 import { listarProductos } from '../../api/producto/apiproducto';
 import { listarClientes, crearCliente } from '../../api/cliente/apicliente';
-import { crearPedido, listarPedidos, actualizarPedido } from '../../api/pedido/apipedido';
+import { crearPedido, listarPedidos, actualizarEstadoPedido } from '../../api/pedido/apipedido';
 import { crearVenta } from '../../api/venta/apiventa';
 import { useAuth } from '../../context/AuthContext';
 
@@ -30,6 +30,7 @@ function Pedidos() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const [pedidoActualizando, setPedidoActualizando] = useState('');
 
   useEffect(() => {
     cargarDatosIniciales();
@@ -79,20 +80,18 @@ function Pedidos() {
     const siguiente = { Pendiente: 'En cocina', 'En cocina': 'Listo', Listo: 'Entregado' }[pedido.estado];
     if (!siguiente) return;
 
+    setPedidoActualizando(pedido.idPedido);
     try {
-        await actualizarPedido(pedido.idPedido, {
-          idCliente: pedido.idCliente || (pedido.cliente && pedido.cliente.idCliente),
-          idUsuario: pedido.idUsuario || (pedido.usuario && pedido.usuario.idUsuario) || usuario?.idUsuario,
-          estado: siguiente,
-          detalles: (pedido.detalles || []).map(d => ({
-            idProducto: d.idProducto || (d.producto && d.producto.idProducto),
-            cantidad: d.cantidad,
-          })),
-        });
-        setPedidosActivos(prev => prev.map(p => p.idPedido === pedido.idPedido ? { ...p, estado: siguiente } : p));
+      const respuesta = await actualizarEstadoPedido(pedido.idPedido, siguiente);
+      if (respuesta?.type === 'error' || respuesta?.estado !== siguiente) {
+        throw new Error(respuesta?.listMessage?.join(' ') || 'El servidor no confirmó el nuevo estado.');
+      }
+      await cargarPedidosActivos();
       window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
     } catch (e) {
       alert('Error al actualizar estado: ' + e.message);
+    } finally {
+      setPedidoActualizando('');
     }
   }
 
@@ -119,7 +118,7 @@ function Pedidos() {
       alert('Por favor agrega al menos un producto al pedido.');
       return;
     }
-    if (!idCliente && (!clienteNuevo || !nombreClienteNuevo.trim() || !/^\d{9}$/.test(telefonoClienteNuevo))) {
+    if ((clienteNuevo && (!nombreClienteNuevo.trim() || !/^\d{9}$/.test(telefonoClienteNuevo))) || (!clienteNuevo && !idCliente)) {
       alert('Selecciona un cliente o ingresa nombre y teléfono válido para registrarlo.');
       return;
     }
@@ -141,6 +140,8 @@ function Pedidos() {
         idCliente: clienteId,
         idUsuario: userId,
         estado: 'Pendiente',
+        metodoPago,
+        tipoEntrega: tipo,
         detalles: carrito.map(p => ({
           idProducto: p.idProducto,
           cantidad: p.cantidad,
@@ -339,8 +340,8 @@ function Pedidos() {
                     <td>S/ {Number(p.total || 0).toFixed(2)}</td>
                     <td>
                       {p.estado !== 'Entregado' ? (
-                        <button className="accion-btn" onClick={() => avanzarEstado(p)} disabled={!p.idCliente} title={!p.idCliente ? 'El pedido no tiene cliente asociado' : 'Avanzar al siguiente estado'}>
-                          Avanzar Estado
+                        <button className="accion-btn" onClick={() => avanzarEstado(p)} disabled={!p.idCliente || pedidoActualizando === p.idPedido} title={!p.idCliente ? 'El pedido no tiene cliente asociado' : 'Avanzar al siguiente estado'}>
+                          {pedidoActualizando === p.idPedido ? 'Guardando…' : 'Avanzar Estado'}
                         </button>
                       ) : (
                         <span style={{ color: '#2e7d32', fontWeight: 'bold' }}>✓ Completado</span>

@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 @Entity
-@Table(name = "CategoriaGasto")
+@Table(name = "categoriagasto")
 @Getter
 @Setter
 public class CategoriaGasto {
