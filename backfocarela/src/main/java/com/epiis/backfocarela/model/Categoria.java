@@ -9,7 +9,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "CategoriaProducto")
+@Table(name = "categoriaproducto")
 public class Categoria {
     @Id
     private String idCategoria; 

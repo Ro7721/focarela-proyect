@@ -54,6 +54,7 @@ public class BusinessProducto {
     public ResponseProducto mapProducto(Producto producto) {
 
         ResponseProducto response = new ResponseProducto();
+        response.success();
 
         response.setIdProducto(producto.getIdProducto());
         response.setIdCategoria(producto.getCategoria().getIdCategoria());
@@ -135,4 +136,6 @@ public class BusinessProducto {
 
         return response;
     }
+    // Recordatorio que tenemos que hacer pruebas unitarias
+    // FR17: Eliminación (baja lógica) de productos del catálogo
 }

@@ -12,7 +12,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "DetallePedido")
+@Table(name = "detallepedido")
 public class DetallePedido {
     @Id
     @Column(name = "idDetalle")

@@ -13,4 +13,9 @@ public class RequestVenta {
     private Double total;
     private String metodoPago;
     private String estadoPago;
+    private String tipoComprobante;
+    private String dniCliente;
+    private String nombreCliente;
+    private String rucCliente;
+    private String razonSocialCliente;
 }

@@ -12,10 +12,14 @@ import java.util.List;
 @Setter
 public class ResponsePedido extends GenericResponse {
     private String idPedido;
+    private Long numeroPedido;
     private String idCliente;
     private String idUsuario;
     private LocalDateTime fecha;
     private String estado;
+    private String metodoPago;
+    private String nota;
+    private String tipoEntrega;
     private List<ResponseDetallePedido> detalles;
     private BigDecimal total;
 }

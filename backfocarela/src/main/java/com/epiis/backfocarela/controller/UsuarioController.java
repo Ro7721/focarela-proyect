@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping(path = "usuario")
@@ -38,7 +39,7 @@ public class UsuarioController {
 
     // Login
     @PostMapping(path = "login")
-    public ResponseEntity<ResponseUsuario> login(@RequestBody RequestLogin request) {
+    public ResponseEntity<ResponseUsuario> login(@Valid @RequestBody RequestLogin request) {
 
         return ResponseEntity.ok(businessUsuario.login(request));
     }

@@ -12,5 +12,8 @@ public class RequestPedido {
     private String idCliente;
     private String idUsuario;
     private String estado;
+    private String metodoPago;
+    private String nota;
+    private String tipoEntrega;
     private List<RequestDetallePedido> detalles;
 }
