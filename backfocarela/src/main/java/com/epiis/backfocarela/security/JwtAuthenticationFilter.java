@@ -46,12 +46,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             CustomUserDetails userDetails = new CustomUserDetails(usuario);
-			System.out.println("========== SEGURIDAD ==========");
-System.out.println("Ruta: " + request.getRequestURI());
-System.out.println("Metodo: " + request.getMethod());
-System.out.println("Rol en BD: " + usuario.getRol());
-System.out.println("Autoridades: " + userDetails.getAuthorities());
-System.out.println("===============================");
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
             SecurityContextHolder.getContext().setAuthentication(authentication);

@@ -27,7 +27,7 @@ public class CustomUserDetails implements UserDetails {
         if (authority.startsWith("ROLE_")) {
             authority = authority.substring("ROLE_".length());
         }
-        if ("ADMINISTRADOR".equals(authority)) {
+        if ("ADMINISTRADOR".equals(authority) || "AMIN".equals(authority)) {
             authority = "ADMIN";
         }
         return Collections.singleton(new SimpleGrantedAuthority("ROLE_" + authority));

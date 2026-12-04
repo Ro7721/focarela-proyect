@@ -27,6 +27,8 @@ public class BusinessCliente {
         response.setTelefono(cliente.getTelefono());
         response.setCorreo(cliente.getCorreo());
         response.setDireccion(cliente.getDireccion());
+        response.setDni(cliente.getDni());
+        response.setReferencia(cliente.getReferencia());
         return response;
     }
 
@@ -38,6 +40,8 @@ public class BusinessCliente {
         cliente.setTelefono(request.getTelefono());
         cliente.setCorreo(request.getCorreo());
         cliente.setDireccion(request.getDireccion());
+        cliente.setDni(request.getDni());
+        cliente.setReferencia(request.getReferencia());
 
         clienteRepo.save(cliente);
 
@@ -84,6 +88,8 @@ public class BusinessCliente {
         cliente.setTelefono(request.getTelefono());
         cliente.setCorreo(request.getCorreo());
         cliente.setDireccion(request.getDireccion());
+        cliente.setDni(request.getDni());
+        cliente.setReferencia(request.getReferencia());
 
         clienteRepo.save(cliente);
 

@@ -15,4 +15,6 @@ public interface VentaRepo extends JpaRepository<Venta, String> {
     List<Venta> findByFechaVentaBetween(Date desde, Date hasta);
 
     List<Venta> findByPedido_IdPedido(String idPedido);
+
+    boolean existsByPedido_IdPedido(String idPedido);
 }
