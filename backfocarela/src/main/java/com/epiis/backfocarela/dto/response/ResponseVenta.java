@@ -16,4 +16,5 @@ public class ResponseVenta extends GenericResponse {
     private Double total;
     private String metodoPago;
     private String estadoPago;
+	private Integer numOrden;
 }

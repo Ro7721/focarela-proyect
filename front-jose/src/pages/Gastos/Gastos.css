@@ -1,175 +1,1162 @@
+/* ==========================================
+   FOCARELA - GASTOS Y EGRESOS
+========================================== */
+
 .gastos-page {
+  --gasto-primary: #c62828;
+  --gasto-primary-hover: #a91f1f;
+  --gasto-orange: #c2410c;
+  --gasto-background: #f8f5f0;
+  --gasto-text: #252633;
+  --gasto-muted: #667085;
+  --gasto-border: #e8e4df;
+  --gasto-radius: 14px;
+
   flex: 1;
-  padding: 32px;
-  background: #fdf6ec;
+  min-width: 0;
   min-height: 100vh;
+  padding: 28px 32px;
+  background: var(--gasto-background);
+  color: var(--gasto-text);
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+.gastos-page *,
+.gastos-page *::before,
+.gastos-page *::after {
   box-sizing: border-box;
 }
 
-.gastos-header h1 {
-  margin: 0 0 24px;
-  color: #1a1a1a;
+.gastos-page input,
+.gastos-page select,
+.gastos-page textarea,
+.gastos-page button {
+  font-family: inherit;
 }
 
-.gastos-grid {
+.gastos-page button {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.gastos-page button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gastos-page button:focus-visible,
+.gastos-page input:focus-visible,
+.gastos-page select:focus-visible,
+.gastos-page textarea:focus-visible,
+.gastos-page [tabindex]:focus-visible {
+  outline: 3px solid #ea580c;
+  outline-offset: 3px;
+}
+
+/* ==========================================
+   ENCABEZADO
+========================================== */
+
+.gastos-page .gastos-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+
+.gastos-page .gastos-eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--gasto-orange);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1.2px;
+}
+
+.gastos-page .gastos-header h1 {
+  margin: 0;
+  color: var(--gasto-text);
+  font-size: 28px;
+  font-weight: 750;
+}
+
+.gastos-page .gastos-header p {
+  margin: 8px 0 0;
+  color: var(--gasto-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ==========================================
+   TARJETAS
+========================================== */
+
+.gastos-page .gastos-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 24px;
+  grid-template-columns:
+    minmax(0, 1.5fr)
+    minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
   margin-bottom: 24px;
 }
 
-.gastos-card {
-  background: white;
-  border-radius: 12px;
+.gastos-page .gastos-card {
+  min-width: 0;
   padding: 24px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  border: 1px solid var(--gasto-border);
+  border-radius: var(--gasto-radius);
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(40, 32, 25, 0.045);
 }
 
-.gastos-card h3 {
-  margin: 0 0 18px;
-  color: #1a1a1a;
-}
-
-.form-row {
+.gastos-page .gastos-card-heading {
   display: flex;
-  gap: 16px;
-  margin-bottom: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 23px;
 }
 
-.form-field {
-  flex: 1;
+.gastos-page .gastos-card-heading h3 {
+  margin: 0;
+  color: var(--gasto-text);
+  font-size: 18px;
+  font-weight: 700;
 }
 
-.form-field label {
+.gastos-page .gastos-card-heading p {
+  margin: 7px 0 0;
+  color: var(--gasto-muted);
   font-size: 13px;
-  color: #555;
-  display: block;
-  margin-bottom: 6px;
+  line-height: 1.6;
 }
 
-.form-field input,
-.form-field select {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 14px;
-  box-sizing: border-box;
+/* ==========================================
+   FORMULARIO
+========================================== */
+
+.gastos-page .gastos-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.tipo-select-row {
+.gastos-page .form-row {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.gastos-page .form-field {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 18px;
+}
+
+.gastos-page .form-field label {
+  color: #374151;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.gastos-page .form-field input,
+.gastos-page .form-field select,
+.gastos-page .form-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--gasto-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gastos-page .form-field textarea {
+  min-height: 95px;
+  resize: vertical;
+}
+
+.gastos-page .form-field input::placeholder,
+.gastos-page .form-field textarea::placeholder {
+  color: #737b88;
+}
+
+.gastos-page .form-field input:hover,
+.gastos-page .form-field select:hover,
+.gastos-page .form-field textarea:hover {
+  border-color: #9ca3af;
+}
+
+.gastos-page .form-field input:focus,
+.gastos-page .form-field select:focus,
+.gastos-page .form-field textarea:focus {
+  border-color: #ea580c;
+}
+
+.gastos-page .form-field input:disabled,
+.gastos-page .form-field select:disabled,
+.gastos-page .form-field textarea:disabled {
+  background: #f3f4f6;
+  cursor: not-allowed;
+}
+
+.gastos-page .form-field select {
+  cursor: pointer;
+}
+
+.gastos-page .gastos-help {
+  margin: 0;
+  color: var(--gasto-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.gastos-page .gastos-counter {
+  align-self: flex-end;
+  color: var(--gasto-muted);
+  font-size: 11px;
+}
+
+/* ==========================================
+   SELECTOR DE CATEGORÍA
+========================================== */
+
+.gastos-page .tipo-select-row {
+  display: flex;
+  align-items: stretch;
   gap: 8px;
 }
 
-.tipo-select-row select {
+.gastos-page .tipo-select-row select {
   flex: 1;
 }
 
-.add-tipo-btn {
-  width: 40px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background: #f5f5f5;
+.gastos-page .add-tipo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid #fed7aa;
+  border-radius: 9px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 25px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.gastos-page .add-tipo-btn:hover:not(:disabled) {
+  border-color: #fdba74;
+  background: #ffedd5;
+}
+
+/* ==========================================
+   CAMPO MONTO
+========================================== */
+
+.gastos-page .gastos-money-input {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  overflow: hidden;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.gastos-page .gastos-money-input > span {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  min-width: 48px;
+  padding: 10px;
+  border-right: 1px solid #e5e7eb;
+  background: #f9fafb;
+  color: #4b5563;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gastos-page .gastos-money-input input {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.gastos-page .gastos-money-input input:focus-visible {
+  outline: none;
+}
+
+.gastos-page .gastos-money-input:focus-within {
+  border-color: #ea580c;
+  outline: 3px solid #fed7aa;
+  outline-offset: 1px;
+}
+
+/* ==========================================
+   BOTONES
+========================================== */
+
+.gastos-page .gastos-btn,
+.gastos-page .guardar-gasto-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 17px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.gastos-page .gastos-btn-primary,
+.gastos-page .guardar-gasto-btn {
+  border-color: var(--gasto-primary);
+  background: var(--gasto-primary);
+  color: #ffffff;
+}
+
+.gastos-page .gastos-btn-primary:hover:not(:disabled),
+.gastos-page .guardar-gasto-btn:hover:not(:disabled) {
+  border-color: var(--gasto-primary-hover);
+  background: var(--gasto-primary-hover);
+}
+
+.gastos-page .gastos-btn-secondary {
+  border-color: #d1d5db;
+  background: #ffffff;
+  color: #374151;
+}
+
+.gastos-page .gastos-btn-secondary:hover:not(:disabled) {
+  border-color: #9ca3af;
+  background: #f3f4f6;
+}
+
+.gastos-page .gastos-btn-danger {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.gastos-page .gastos-btn-danger:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.gastos-page .gastos-form-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.gastos-page .guardar-gasto-btn {
+  flex: 1;
+  min-height: 46px;
+  font-size: 14px;
+}
+
+/* ==========================================
+   MODO EDICIÓN
+========================================== */
+
+.gastos-page .modo-edicion {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px #eff6ff;
+  scroll-margin-top: 20px;
+}
+
+.gastos-page .gastos-edit-badge {
+  display: inline-flex;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gastos-page .gastos-table tr.gasto-editando {
+  background: #eff6ff;
+}
+
+/* ==========================================
+   MENSAJES DEL SISTEMA
+========================================== */
+
+.gastos-page .gastos-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.gastos-page .gastos-alert.exito {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.gastos-page .gastos-alert.error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.gastos-page .gastos-alert.info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.gastos-page .gastos-alert p {
+  margin: 5px 0 0;
+}
+
+.gastos-page .gastos-alert > button:not(.gastos-btn) {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.gastos-page .gastos-alert > button:not(.gastos-btn):hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* ==========================================
+   RESUMEN MENSUAL
+========================================== */
+
+.gastos-page .resumen-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.gastos-page .resumen-card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(
+    90deg,
+    #f97316,
+    #c62828
+  );
+  content: "";
+}
+
+.gastos-page .gastos-mes {
+  text-transform: capitalize;
+}
+
+.gastos-page .gastos-summary-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #fee2e2;
+  color: #b91c1c;
   font-size: 16px;
-  color: #555;
+  font-weight: 750;
 }
 
-.guardar-gasto-btn {
-  width: 100%;
-  padding: 14px;
-  background: #c0392b;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: bold;
-  cursor: pointer;
-  margin-top: 6px;
+.gastos-page .gastos-total-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--gasto-muted);
+  font-size: 13px;
 }
 
-.total-mes {
-  font-size: 30px;
-  font-weight: bold;
-  color: #c0392b;
-  margin: 0 0 20px;
+.gastos-page .total-mes {
+  margin: 0 0 23px;
+  color: var(--gasto-primary);
+  font-size: clamp(27px, 3vw, 36px);
+  font-weight: 750;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
-.desglose-tipo {
+.gastos-page .gastos-summary-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid #eee9e3;
+  border-radius: 9px;
+  background: #faf8f5;
+  color: #4b5563;
+  font-size: 13px;
+}
+
+.gastos-page .gastos-summary-count strong {
+  color: var(--gasto-text);
+  font-size: 18px;
+}
+
+.gastos-page .gastos-desglose-title {
+  margin: 24px 0 12px;
+  color: var(--gasto-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   DISTRIBUCIÓN POR CATEGORÍA
+========================================== */
+
+.gastos-page .desglose-tipo {
   display: flex;
   flex-direction: column;
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
-.desglose-item {
+.gastos-page .desglose-item {
   display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 0;
+  border-bottom: 1px solid #f0eeeb;
+}
+
+.gastos-page .desglose-item:last-child {
+  border-bottom: 0;
+}
+
+.gastos-page .desglose-info {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
-  border-bottom: 1px solid #f0f0f0;
-  font-size: 14px;
-  color: #333;
+  gap: 12px;
+  color: #374151;
+  font-size: 13px;
 }
 
-.desglose-item:last-child {
-  border-bottom: none;
+.gastos-page .desglose-info > span {
+  overflow-wrap: anywhere;
 }
 
-.desglose-monto {
-  font-weight: bold;
+.gastos-page .desglose-monto {
+  flex-shrink: 0;
+  color: var(--gasto-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.historial-card {
-  overflow-x: auto;
-}
-
-.gastos-table {
+.gastos-page .desglose-progress {
   width: 100%;
-  border-collapse: collapse;
-}
-
-.gastos-table th {
-  text-align: left;
-  font-size: 12px;
-  color: #999;
-  padding: 10px 0;
-  border-bottom: 1px solid #eee;
-}
-
-.gastos-table td {
-  padding: 14px 0;
-  font-size: 14px;
-  color: #333;
-  border-bottom: 1px solid #f5f5f5;
-}
-
-.tipo-pill {
-  background: #f0f0f0;
-  padding: 4px 12px;
+  height: 7px;
+  overflow: hidden;
   border-radius: 20px;
-  font-size: 12px;
-  color: #555;
+  background: #f3f4f6;
 }
 
-.monto-rojo {
-  color: #c0392b;
-  font-weight: bold;
+.gastos-page .desglose-progress-fill {
+  height: 100%;
+  border-radius: 20px;
+  background: #e65b2d;
 }
 
-.accion-btn {
-  border: 1px solid #ddd;
-  background: white;
-  border-radius: 6px;
-  padding: 6px 12px;
+.gastos-page .desglose-item small {
+  color: var(--gasto-muted);
+  font-size: 11px;
+}
+
+/* ==========================================
+   HISTORIAL
+========================================== */
+
+.gastos-page .historial-card {
+  margin-bottom: 22px;
+}
+
+.gastos-page .gastos-count {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: #4b5563;
   font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* ==========================================
+   FILTROS
+========================================== */
+
+.gastos-page .gastos-filtros {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.4fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    auto;
+  align-items: end;
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.gastos-page .gastos-filtros .form-field {
+  margin-bottom: 0;
+}
+
+.gastos-page .gastos-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #fed7aa;
+  border-radius: 9px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gastos-page .gastos-filter-summary strong {
+  font-size: 18px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   TABLA DE GASTOS
+========================================== */
+
+.gastos-page .gastos-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--gasto-border);
+  border-radius: 10px;
+  scrollbar-width: thin;
+}
+
+.gastos-page .gastos-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.gastos-page .gastos-table th {
+  padding: 15px;
+  border-bottom: 1px solid var(--gasto-border);
+  background: #faf8f5;
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.gastos-page .gastos-table td {
+  padding: 16px 15px;
+  border-bottom: 1px solid #f0eeeb;
+  color: var(--gasto-text);
+  font-size: 13px;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+
+.gastos-page .gastos-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.gastos-page .gastos-table tbody tr:hover {
+  background: #fffaf5;
+}
+
+.gastos-page .gasto-fecha {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gastos-page .gasto-descripcion {
+  min-width: 170px;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+
+.gastos-page .tipo-pill {
+  display: inline-flex;
+  max-width: 190px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.gastos-page .monto-rojo {
+  color: var(--gasto-primary);
+  font-weight: 750;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   ACCIONES DE LA TABLA
+========================================== */
+
+.gastos-page .gastos-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gastos-page .accion-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 37px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
-  margin-right: 6px;
 }
 
-.accion-btn.editar {
-  color: #555;
+.gastos-page .accion-btn.editar {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
-.accion-btn.eliminar {
-  color: #c0392b;
-  border-color: #f5c6c0;
+.gastos-page .accion-btn.editar:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #dbeafe;
+}
+
+.gastos-page .accion-btn.eliminar {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.gastos-page .accion-btn.eliminar:hover:not(:disabled) {
+  border-color: #fca5a5;
+  background: #fee2e2;
+}
+
+/* ==========================================
+   ESTADOS VACÍOS
+========================================== */
+
+.gastos-page .gastos-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 130px;
+  padding: 24px 18px;
+  border: 1px dashed #e5e0d9;
+  border-radius: 10px;
+  background: #faf9f6;
+  color: var(--gasto-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.gastos-page .gastos-empty strong {
+  color: var(--gasto-text);
+  font-size: 15px;
+}
+
+.gastos-page .gastos-empty p {
+  max-width: 350px;
+  margin: 0;
+}
+
+.gastos-page .historial-card > .gastos-empty {
+  min-height: 220px;
+}
+
+/* ==========================================
+   PAGINACIÓN
+========================================== */
+
+.gastos-page .gastos-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-top: 20px;
+  color: var(--gasto-muted);
+  font-size: 12px;
+}
+
+.gastos-page .gastos-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gastos-page .gastos-pagination-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #374151;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.gastos-page .gastos-pagination-controls button:hover:not(:disabled) {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: var(--gasto-orange);
+}
+
+.gastos-page .gastos-pagination-controls span {
+  color: #374151;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ==========================================
+   MODALES
+========================================== */
+
+.gastos-page .gastos-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(17, 24, 39, 0.60);
+}
+
+.gastos-page .gastos-modal-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 25px;
+  overflow-y: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #ffffff;
+  color: var(--gasto-text);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.23);
+  animation: gastosModalEntrada 0.2s ease-out;
+}
+
+@keyframes gastosModalEntrada {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gastos-page .gastos-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--gasto-border);
+}
+
+.gastos-page .gastos-modal-header h2 {
+  margin: 0;
+  color: var(--gasto-text);
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.gastos-page .gastos-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.gastos-page .gastos-modal-close:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+
+.gastos-page .gastos-modal-description {
+  margin: 18px 0 22px;
+  color: var(--gasto-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.gastos-page .gastos-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+/* ==========================================
+   CONFIRMACIÓN DE ELIMINACIÓN
+========================================== */
+
+.gastos-page .gastos-delete-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 55px;
+  height: 55px;
+  margin: 22px auto 0;
+  border: 1px solid #fecaca;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 28px;
+  font-weight: 750;
+}
+
+.gastos-page .gastos-delete-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 17px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.gastos-page .gastos-delete-detail > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  font-size: 13px;
+}
+
+.gastos-page .gastos-delete-detail span {
+  color: var(--gasto-muted);
+}
+
+.gastos-page .gastos-delete-detail strong {
+  max-width: 65%;
+  color: var(--gasto-text);
+  font-weight: 650;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.gastos-page .gastos-delete-detail .monto-rojo {
+  color: var(--gasto-primary);
+}
+
+/* ==========================================
+   PIE DE PÁGINA
+========================================== */
+
+.gastos-page .gastos-footer {
+  padding: 4px 0 15px;
+  color: var(--gasto-muted);
+  font-size: 12px;
+}
+
+/* ==========================================
+   RESPONSIVE
+========================================== */
+
+@media (max-width: 1200px) {
+  .gastos-page {
+    padding: 24px;
+  }
+
+  .gastos-page .gastos-grid {
+    gap: 17px;
+  }
+
+  .gastos-page .gastos-card {
+    padding: 20px;
+  }
+
+  .gastos-page .gastos-filtros {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 950px) {
+  .gastos-page .gastos-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .gastos-page {
+    padding: 15px;
+  }
+
+  .gastos-page .gastos-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 15px;
+  }
+
+  .gastos-page .gastos-header h1 {
+    font-size: 24px;
+  }
+
+  .gastos-page .gastos-header > button {
+    width: 100%;
+  }
+
+  .gastos-page .gastos-card {
+    padding: 17px;
+  }
+
+  .gastos-page .gastos-card-heading h3 {
+    font-size: 16px;
+  }
+
+  .gastos-page .form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .gastos-page .gastos-form-actions {
+    flex-direction: column;
+  }
+
+  .gastos-page .gastos-form-actions button {
+    width: 100%;
+  }
+
+  .gastos-page .gastos-filtros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gastos-page .gastos-filter-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .gastos-page .gastos-alert {
+    flex-wrap: wrap;
+  }
+
+  .gastos-page .gastos-alert > .gastos-btn {
+    width: 100%;
+  }
+
+  .gastos-page .gastos-pagination {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .gastos-page .gastos-pagination-controls button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .gastos-page .gastos-modal-overlay {
+    padding: 12px;
+  }
+
+  .gastos-page .gastos-modal-card {
+    padding: 20px;
+  }
+
+  .gastos-page .gastos-modal-header h2 {
+    font-size: 18px;
+  }
+
+  .gastos-page .gastos-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .gastos-page .gastos-modal-actions button {
+    width: 100%;
+  }
+}
+
+/* ==========================================
+   ACCESIBILIDAD
+========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .gastos-page *,
+  .gastos-page *::before,
+  .gastos-page *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -35,4 +35,7 @@ public class Pedido {
 
 	@Column(name = "referencia")
     private String referencia;
+
+	@Column(name = "numOrden")
+    private Integer numOrden;
 }

@@ -19,6 +19,7 @@ public class ResponsePedido extends GenericResponse {
 	private String tipoEntrega;
 	private String metodoPago;
 	private String referencia;
+	private Integer numOrden;
     private List<ResponseDetallePedido> detalles;
     private BigDecimal total;
 }

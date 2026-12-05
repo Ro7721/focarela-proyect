@@ -15,5 +15,6 @@ public class RequestPedido {
 	private String tipoEntrega;
 	private String metodoPago;
 	private String referencia;
+	private Integer numOrden;
     private List<RequestDetallePedido> detalles;
 }

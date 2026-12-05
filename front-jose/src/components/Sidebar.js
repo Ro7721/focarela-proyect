@@ -22,21 +22,22 @@ function Sidebar({ activo, onCambiarPagina, rol = 'ADMIN', usuario, onCerrarSesi
         <img src={logoFocarela} alt="Focarela" className="sidebar-logo-img" />
         <span className="sidebar-logo-text">FOCARELA</span>
       </div>
-      <div className="sidebar-menu">
+      <nav className="sidebar-menu" aria-label="Navegación principal">
         {menuItems.filter(item => !item.roles || item.roles.includes(rol)).map(item => (
-          <div
+          <button
+            type="button"
             key={item.label}
             className={`sidebar-item ${activo === item.label ? 'activo' : ''}`}
             onClick={() => onCambiarPagina(item.label)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={event => event.key === 'Enter' && onCambiarPagina(item.label)}
+            aria-current={activo === item.label ? 'page' : undefined}
+            aria-label={item.label}
+            title={item.label}
           >
             <span className="sidebar-icon">{item.icon}</span>
             {item.label}
-          </div>
+          </button>
         ))}
-      </div>
+      </nav>
 
       <div className="sidebar-account"><span className="sidebar-account-name">{usuario?.nombreCompleto || usuario?.nombre || 'Usuario'}</span><span className="sidebar-account-role">{rol}</span></div>
       <button type="button" className="sidebar-logout" onClick={onCerrarSesion}><FontAwesomeIcon icon={faSignOutAlt} /> Cerrar sesión</button>

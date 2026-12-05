@@ -15,6 +15,8 @@ import com.epiis.backfocarela.repository.PedidoRepo;
 import com.epiis.backfocarela.repository.ProductoRepo;
 import com.epiis.backfocarela.repository.UsuarioRepo;
 import com.epiis.backfocarela.repository.ClienteRepo;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,7 +97,7 @@ public class BusinessPedido {
 		response.setTipoEntrega(pedido.getTipoEntrega());
 		response.setMetodoPago(pedido.getMetodoPago());
 		response.setReferencia(pedido.getReferencia());
-
+		response.setNumOrden(pedido.getNumOrden());
         List<ResponseDetallePedido> detalles = detallePedidoRepo
                 .findByPedido_IdPedido(pedido.getIdPedido())
                 .stream()
@@ -157,6 +159,24 @@ public class BusinessPedido {
         }
     }
 
+
+	// GENERAR NUMERO DE ORDEN DIARIO
+	private Integer generarNumOrden(LocalDate fecha) {
+
+		pedidoRepo.incrementarCorrelativoDiario(fecha);
+
+		Integer numero =
+				pedidoRepo.obtenerCorrelativoDiario(fecha);
+
+		if (numero == null) {
+			throw new IllegalStateException(
+				"No se pudo generar el numero de orden"
+			);
+		}
+
+		return numero;
+	}
+
     // INSERTAR PEDIDO
     @Transactional
     public ResponsePedido insert(RequestPedido request) {
@@ -179,12 +199,14 @@ public class BusinessPedido {
 
         pedido.setCliente(cliente);
         pedido.setUsuario(usuario);
-        pedido.setFecha(LocalDateTime.now());
+        LocalDateTime fechaActual =
+        LocalDateTime.now(ZoneId.of("America/Lima"));
+		pedido.setFecha(fechaActual);
         pedido.setEstado(request.getEstado());
 		pedido.setTipoEntrega(request.getTipoEntrega());
 		pedido.setMetodoPago(request.getMetodoPago());
 		pedido.setReferencia(request.getReferencia());
-
+		pedido.setNumOrden(generarNumOrden(fechaActual.toLocalDate()));
         pedidoRepo.save(pedido);
 
         guardarDetalles(pedido, request.getDetalles());
@@ -256,8 +278,7 @@ public class BusinessPedido {
         pedido.setEstado(request.getEstado());
 		pedido.setTipoEntrega(request.getTipoEntrega());
 		pedido.setMetodoPago(request.getMetodoPago());	
-		pedido.setReferencia(request.getReferencia());
-
+		pedido.setReferencia(request.getReferencia());	
         pedidoRepo.save(pedido);
 
         if (request.getDetalles() != null) {
@@ -270,7 +291,6 @@ public class BusinessPedido {
         }
 
         ResponsePedido response = mapPedido(pedido);
-
         response.addMessage("Pedido actualizado correctamente.");
 
         return response;

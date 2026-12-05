@@ -41,6 +41,7 @@ public class BusinessVenta {
         response.success();
         response.setIdVenta(venta.getIdVenta());
         response.setIdPedido(venta.getPedido().getIdPedido());
+		response.setNumOrden(venta.getPedido().getNumOrden());
         response.setFechaVenta(venta.getFechaVenta());
         response.setTotal(venta.getTotal());
         response.setMetodoPago(venta.getMetodoPago());

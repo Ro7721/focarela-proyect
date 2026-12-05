@@ -45,16 +45,101 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .catalog-error { max-width: 900px; margin: 20px auto; padding: 16px; color: #824320; background: #fff3df; border-radius: 12px; }
 .catalog-error a { margin-left: 8px; color: #b43d1c; font-weight: 700; }
 
+/* Shared usability and visual language */
+:root {
+  color-scheme: light;
+  --brand: #b83d20;
+  --brand-dark: #963018;
+  --ink: #292522;
+  --muted: #625c56;
+  --line: #e6e0d9;
+  --surface: #fff;
+  --surface-soft: #f8f6f3;
+}
+
+html { scroll-behavior: smooth; }
+body { color: var(--ink); background: #f7f5f2; line-height: 1.5; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled):hover { filter: brightness(.97); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+[role="button"]:focus-visible { outline: 3px solid #d47a5d; outline-offset: 3px; }
+input, select, textarea { min-height: 42px; color: var(--ink); }
+input::placeholder, textarea::placeholder { color: #716a64; opacity: 1; }
+::selection { color: #fff; background: #963018; }
+
+.sidebar { background: #29221f; box-shadow: 4px 0 24px rgba(37, 29, 24, .08); flex-shrink: 0; }
+.sidebar-logo { min-height: 70px; }
+.sidebar-item { min-height: 46px; color: #e1dcd7; border-radius: 0 10px 10px 0; margin-right: 12px; transition: background .16s ease, color .16s ease; }
+.sidebar-item:hover { color: #fff; background: rgba(255,255,255,.1); }
+.sidebar-item.activo { color: #fff; background: #71351f; border-left-color: #f1a16d; font-weight: 700; }
+.sidebar-account { border-color: rgba(255,255,255,.2); }
+.sidebar-logout { min-height: 44px; }
+.main-content, .usuarios-page, .reportes-page, .gastos-page, .webadmin-page, .caja-page, .pedidos-page { color: var(--ink); }
+.card, .usuarios-card, .caja-card, .caja-stat-card, .menu-card, .carrito-card, .stat-card { border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 5px 20px rgba(41,37,34,.045); }
+.page-heading h1, .caja-header h1 { letter-spacing: -.025em; }
+.page-heading p, .form-hint, .help-text { color: var(--muted); }
+.page-heading button, .form-actions button:not(:first-child), .user-form button[type="submit"], .cierre-btn { background: var(--brand); transition: background .16s ease, box-shadow .16s ease; }
+.page-heading button:hover, .form-actions button:not(:first-child):hover, .user-form button[type="submit"]:hover, .cierre-btn:hover { background: var(--brand-dark); box-shadow: 0 4px 12px rgba(150,48,24,.2); }
+.usuarios-table th, .pedidos-table th, .movimientos-table th { color: #514b46; background: #f8f6f3; font-weight: 700; }
+.usuarios-table tbody tr:hover, .pedidos-table tbody tr:hover, .movimientos-table tbody tr:hover { background: #fff9f5; }
+.usuarios-table td, .pedidos-table td, .movimientos-table td { color: #342f2b; }
+.modal-overlay, .order-modal-backdrop { backdrop-filter: blur(3px); }
+.modal-card, .order-detail-modal, .receipt-modal { border: 1px solid rgba(255,255,255,.7); }
+.modal-card label, .user-form > label { color: #39332e; }
+.modal-card input:focus, .modal-card select:focus, .modal-card textarea:focus { border-color: #b83d20; box-shadow: 0 0 0 3px rgba(184,61,32,.14); outline: none; }
+.app-notice { color: #653b08; background: #fff3d8; border-color: #ead4a5; font-weight: 600; }
+.form-alert, [role="alert"] { line-height: 1.45; }
+.estado-badge, .estado-pill, .badge, .source-chip { line-height: 1.35; }
+
+/* Storefront */
+.bg-gray-100 { background: #faf8f5 !important; }
+.bg-white.rounded-3xl { border: 1px solid #eee7df; box-shadow: 0 8px 28px rgba(50,35,25,.08); transition: box-shadow .2s ease, transform .2s ease; }
+.bg-white.rounded-3xl:hover { box-shadow: 0 14px 34px rgba(50,35,25,.14); transform: translateY(-3px); }
+.bg-white.rounded-3xl img { background: #f2ede7; }
+.bg-white.rounded-3xl h2 { color: #292522; }
+.bg-white.rounded-3xl button, .bg-red-700 { background-color: #a9361d; }
+.bg-white.rounded-3xl button:hover, .hover\\:bg-red-800:hover { background-color: #842b18; }
+.catalog-error { border: 1px solid #efd09d; line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
 @media (max-width: 760px) {
   .page-heading { align-items: flex-start; flex-direction: column; }
-  .main-content, .usuarios-page, .reportes-page, .gastos-page, .webadmin-page { padding: 18px !important; }
-  .sidebar { width: 74px !important; padding-top: 14px !important; }
-  .sidebar-logo { justify-content: center; padding: 0 8px 16px !important; }
-  .sidebar-logo-img { width: 46px !important; height: 46px !important; }
+  .main-content, .usuarios-page, .reportes-page, .gastos-page, .webadmin-page, .caja-page, .pedidos-page { padding: 18px !important; }
+  .sidebar { width: 190px !important; min-width: 190px; padding: 14px 0 !important; }
+  .sidebar-logo { gap: 8px; padding: 0 12px 16px !important; }
+  .sidebar-logo-img { width: 44px !important; height: 44px !important; }
+  .sidebar-logo-text { font-size: 15px; }
+  .sidebar-item { justify-content: flex-start; padding: 12px 12px !important; font-size: 12px !important; gap: 8px; }
+  .sidebar-item .sidebar-icon { font-size: 15px; }
+  .sidebar-account { margin: 8px 8px 0; padding: 9px; }
+  .sidebar-account-name { font-size: 11px; }
+  .sidebar-account-role { font-size: 10px; }
+  .sidebar-footer { padding: 12px 10px 0; font-size: 10px; }
+  .sidebar-logout { justify-content: flex-start; font-size: 11px !important; margin: 8px; padding: 10px !important; }
+  .sidebar-logout svg { font-size: 14px; }
+  .topbar-global { padding: 13px 16px; }
+  .caja-stats, .caja-grid { grid-template-columns: 1fr; }
+  .content-grid { grid-template-columns: 1fr; }
+  .login-bg { padding: 16px 0; }
+  .login-card { width: min(100% - 24px, 480px); }
+}
+
+@media (max-width: 480px) {
+  .sidebar { width: 58px !important; min-width: 58px; }
+  .sidebar-logo { justify-content: center; padding: 0 5px 12px !important; }
+  .sidebar-logo-img { width: 40px !important; height: 40px !important; }
   .sidebar-logo-text, .sidebar-account-name, .sidebar-account-role, .sidebar-footer { display: none !important; }
-  .sidebar-item { justify-content: center; padding: 14px 8px !important; font-size: 0 !important; }
+  .sidebar-item { justify-content: center; margin-right: 5px; padding: 12px 4px !important; font-size: 0 !important; }
   .sidebar-item .sidebar-icon { font-size: 17px; }
   .sidebar-account { display: none; }
-  .sidebar-logout { justify-content: center; font-size: 0 !important; padding: 14px 4px !important; }
+  .sidebar-logout { justify-content: center; font-size: 0 !important; padding: 12px 4px !important; }
   .sidebar-logout svg { font-size: 16px; }
+  .login-card { min-height: 0; }
+  .login-left { min-height: 112px; }
+  .login-right { padding: 28px 22px; }
+  .page-heading button, .refresh-button { width: 100%; }
 }
