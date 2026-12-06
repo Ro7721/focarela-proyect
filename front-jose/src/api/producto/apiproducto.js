@@ -1,40 +1,20 @@
-import api from "../api";
+import { createResource } from '../createResource';
+import api from '../api';
 
-const RUTA = "/producto";
+const recurso = createResource('/producto');
 
-export async function listarProductos() {
-  const { data } = await api.get(`${RUTA}/listar`);
-  return data;
-}
-
-export async function buscarProductoPorId(idProducto) {
-  const { data } = await api.get(`${RUTA}/buscar/${idProducto}`);
-  return data;
-}
-
-export async function buscarProductosPorNombre(nombre) {
-  const { data } = await api.get(`${RUTA}/buscar`, { params: { nombre } });
-  return data;
-}
+export const listarProductos = recurso.listar;
+export const buscarProductoPorId = recurso.buscarPorId;
+export const buscarProductosPorNombre = recurso.buscarPorNombre;
 
 export async function listarProductosPorCategoria(idCategoria) {
-  const { data } = await api.get(`${RUTA}/categoria/${idCategoria}`);
+  const { data } = await api.get(`/producto/categoria/${encodeURIComponent(idCategoria)}`);
   return data;
 }
 
-export async function crearProducto(producto) {
-  // producto: { idCategoria, nombre, descripcion, precio, imagen, estado }
-  const { data } = await api.post(`${RUTA}/insertar`, producto);
-  return data;
-}
+// producto: { idCategoria, nombre, descripcion, precio, imagen, estado }
+export const crearProducto = recurso.crear;
+export const actualizarProducto = recurso.actualizar;
 
-export async function actualizarProducto(idProducto, producto) {
-  const { data } = await api.put(`${RUTA}/actualizar/${idProducto}`, producto);
-  return data;
-}
-
-export async function eliminarProducto(idProducto) {
-  // Eliminación lógica: el backend pone estado = false
-  const { data } = await api.delete(`${RUTA}/eliminar/${idProducto}`);
-  return data;
-}
+// Eliminación lógica: el backend pone estado = false.
+export const eliminarProducto = recurso.eliminar;

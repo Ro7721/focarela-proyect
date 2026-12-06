@@ -3,24 +3,7 @@ import React from 'react';
 import './Topbar.css';
 
 import { useAuth } from '../context/AuthContext';
-
-// NOMBRES DE LOS ROLES
-
-const ROLES = {
-  ADMIN: 'Administrador',
-  ADMINISTRADOR: 'Administrador',
-  CAJERO: 'Cajero',
-  COCINA: 'Personal de cocina'
-};
-
-// NORMALIZAR ROL
-
-function normalizarRol(rol) {
-  return String(rol ?? '')
-    .trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, '');
-}
+import { getRoleName, normalizeRole } from '../config/navigation';
 
 // OBTENER NOMBRE COMPLETO
 
@@ -88,11 +71,9 @@ function Topbar({ titulo }) {
     usuario?.correo ||
     'Usuario';
 
-  const rol = normalizarRol(usuario?.rol);
+  const rol = normalizeRole(usuario?.rol);
 
-  const nombreRol = usuario
-    ? ROLES[rol] || 'Rol no identificado'
-    : 'Sesión no disponible';
+  const nombreRol = usuario ? getRoleName(rol) : 'Sesión no disponible';
 
   const iniciales = obtenerIniciales(usuario);
 
@@ -102,7 +83,6 @@ function Topbar({ titulo }) {
 
   const claseRol = {
     ADMIN: 'administrador',
-    ADMINISTRADOR: 'administrador',
     CAJERO: 'cajero',
     COCINA: 'cocina'
   }[rol] || 'desconocido';

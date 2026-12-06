@@ -27,6 +27,7 @@ import {
 } from '../../api/comprobante/apicomprobante';
 
 import { useAuth } from '../../context/AuthContext';
+import { formatCurrency, normalizeText, todayISO } from '../../utils/format';
 
 // ==========================================
 // CONSTANTES Y FUNCIONES AUXILIARES
@@ -60,12 +61,7 @@ const FORMULARIO_INICIAL = {
   telefonoClienteNuevo: ''
 };
 
-const normalizar = valor =>
-  String(valor ?? '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+const normalizar = normalizeText;
 
 const formatoOrden = numero =>
   numero == null
@@ -77,16 +73,10 @@ const soles = valor => {
     return '—';
   }
 
-  return `S/ ${Number(valor).toFixed(2)}`;
+  return formatCurrency(valor);
 };
 
-const fechaActual = () =>
-  new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date());
+const fechaActual = todayISO;
 
 const formatoFecha = fecha => {
   if (!fecha) return 'Sin fecha';

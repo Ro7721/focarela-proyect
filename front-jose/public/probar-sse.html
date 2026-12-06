@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba local del stream SSE</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 850px; padding: 0 1rem; color: #17202a; }
+    label { display: block; margin: 1rem 0 .35rem; font-weight: 600; }
+    input { box-sizing: border-box; padding: .65rem; width: 100%; }
+    button { margin: 1rem .5rem 1rem 0; padding: .65rem 1rem; }
+    #status { font-weight: 600; }
+    pre { background: #f3f5f7; border: 1px solid #d8dee4; border-radius: 6px; min-height: 12rem; overflow: auto; padding: 1rem; white-space: pre-wrap; }
+    .note { color: #7a4b00; }
+  </style>
+</head>
+<body>
+  <h1>Prueba local del stream SSE</h1>
+  <p class="note">Uso local: el JWT se envía como parámetro de URL. No uses esta página contra un servidor público.</p>
+  <label for="baseUrl">URL del backend</label>
+  <input id="baseUrl" value="http://localhost:8080" autocomplete="url">
+  <label for="token">JWT de ADMIN, CAJERO o COCINA</label>
+  <input id="token" type="password" autocomplete="off" spellcheck="false">
+  <div>
+    <button id="connect">Conectar</button>
+    <button id="disconnect" disabled>Desconectar</button>
+  </div>
+  <p id="status">Desconectado</p>
+  <pre id="events" aria-live="polite"></pre>
+  <script>
+    (() => {
+      let source = null;
+      const baseUrl = document.getElementById('baseUrl');
+      const token = document.getElementById('token');
+      const status = document.getElementById('status');
+      const events = document.getElementById('events');
+      const connect = document.getElementById('connect');
+      const disconnect = document.getElementById('disconnect');
+
+      function log(label, value) {
+        const time = new Date().toLocaleTimeString();
+        events.textContent = `${time} ${label}\n${value}\n\n` + events.textContent;
+      }
+
+      connect.addEventListener('click', () => {
+        if (source) source.close();
+        const jwt = token.value.trim();
+        if (!jwt) {
+          status.textContent = 'Ingresa un JWT.';
+          return;
+        }
+        const endpoint = `${baseUrl.value.trim().replace(/\/$/, '')}/api/staff/pedidos/stream?token=${encodeURIComponent(jwt)}`;
+        source = new EventSource(endpoint);
+        source.onopen = () => {
+          status.textContent = 'Conectado (text/event-stream)';
+          disconnect.disabled = false;
+          log('conexión', 'abierta');
+        };
+        source.onerror = () => {
+          status.textContent = source.readyState === EventSource.CLOSED ? 'Conexión cerrada o rechazada' : 'Conexión interrumpida; EventSource puede reintentar';
+          log('conexión', status.textContent);
+          if (source.readyState === EventSource.CLOSED) disconnect.disabled = true;
+        };
+        for (const eventName of ['pedido_creado', 'pedido_actualizado']) {
+          source.addEventListener(eventName, event => {
+            let payload;
+            try { payload = JSON.parse(event.data); }
+            catch { payload = event.data; }
+            log(eventName, typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2));
+          });
+        }
+      });
+
+      disconnect.addEventListener('click', () => {
+        if (source) source.close();
+        source = null;
+        status.textContent = 'Desconectado';
+        disconnect.disabled = true;
+      });
+    })();
+  </script>
+</body>
+</html>

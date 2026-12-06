@@ -1,29 +1,11 @@
-import api from "../api";
+import { createResource } from '../createResource';
 
-const RUTA = "/caja";
+const recurso = createResource('/caja');
 
-export async function listarCajas() {
-  const { data } = await api.get(`${RUTA}/listar`);
-  return data;
-}
+export const listarCajas = recurso.listar;
+export const buscarCajaPorId = recurso.buscarPorId;
 
-export async function buscarCajaPorId(idCaja) {
-  const { data } = await api.get(`${RUTA}/buscar/${idCaja}`);
-  return data;
-}
-
-export async function crearCaja(caja) {
-  // caja: { idUsuario, fecha, totalIngresos, totalEgresos, saldoFinal, estado }
-  const { data } = await api.post(`${RUTA}/insertar`, caja);
-  return data;
-}
-
-export async function actualizarCaja(idCaja, caja) {
-  const { data } = await api.put(`${RUTA}/actualizar/${idCaja}`, caja);
-  return data;
-}
-
-export async function eliminarCaja(idCaja) {
-  const { data } = await api.delete(`${RUTA}/eliminar/${idCaja}`);
-  return data;
-}
+// caja: { idUsuario, fecha, totalIngresos, totalEgresos, saldoFinal, estado }
+export const crearCaja = recurso.crear;
+export const actualizarCaja = recurso.actualizar;
+export const eliminarCaja = recurso.eliminar;

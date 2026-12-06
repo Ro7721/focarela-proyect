@@ -1,24 +1,10 @@
-import api from "../api";
+import { createResource } from '../createResource';
 
-const RUTA = "/categoria";
+const recurso = createResource('/categoria');
 
-export async function listarCategorias() {
-  const { data } = await api.get(`${RUTA}/listar`);
-  return data;
-}
+export const listarCategorias = recurso.listar;
 
-export async function crearCategoria(categoria) {
-  // categoria: { nombre, descripcion }
-  const { data } = await api.post(`${RUTA}/insertar`, categoria);
-  return data;
-}
-
-export async function actualizarCategoria(idCategoria, categoria) {
-  const { data } = await api.put(`${RUTA}/actualizar/${idCategoria}`, categoria);
-  return data;
-}
-
-export async function eliminarCategoria(idCategoria) {
-  const { data } = await api.delete(`${RUTA}/eliminar/${idCategoria}`);
-  return data;
-}
+// categoria: { nombre, descripcion }
+export const crearCategoria = recurso.crear;
+export const actualizarCategoria = recurso.actualizar;
+export const eliminarCategoria = recurso.eliminar;

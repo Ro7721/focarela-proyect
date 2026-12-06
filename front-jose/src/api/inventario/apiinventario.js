@@ -1,29 +1,11 @@
-import api from "../api";
+import { createResource } from '../createResource';
 
-const RUTA = "/inventario";
+const recurso = createResource('/inventario');
 
-export async function listarInventario() {
-  const { data } = await api.get(`${RUTA}/listar`);
-  return data;
-}
+export const listarInventario = recurso.listar;
+export const buscarInventarioPorId = recurso.buscarPorId;
 
-export async function buscarInventarioPorId(idInventario) {
-  const { data } = await api.get(`${RUTA}/buscar/${idInventario}`);
-  return data;
-}
-
-export async function crearInventario(inventario) {
-  // inventario: { nombreInsumo, cantidad, unidadMedida, stockMinimo }
-  const { data } = await api.post(`${RUTA}/insertar`, inventario);
-  return data;
-}
-
-export async function actualizarInventario(idInventario, inventario) {
-  const { data } = await api.put(`${RUTA}/actualizar/${idInventario}`, inventario);
-  return data;
-}
-
-export async function eliminarInventario(idInventario) {
-  const { data } = await api.delete(`${RUTA}/eliminar/${idInventario}`);
-  return data;
-}
+// inventario: { nombreInsumo, cantidad, unidadMedida, stockMinimo }
+export const crearInventario = recurso.crear;
+export const actualizarInventario = recurso.actualizar;
+export const eliminarInventario = recurso.eliminar;

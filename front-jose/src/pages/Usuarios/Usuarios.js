@@ -15,6 +15,11 @@ import {
 } from '../../api/usuario/apiusuario';
 
 import { useAuth } from '../../context/AuthContext';
+import {
+  ROLE_NAMES,
+  normalizeRole
+} from '../../config/navigation';
+import { normalizeText } from '../../utils/format';
 
 const FORMULARIO_INICIAL = {
   nombre: '',
@@ -25,37 +30,17 @@ const FORMULARIO_INICIAL = {
   estado: true
 };
 
-const ROLES = {
-  ADMIN: 'Administrador',
-  CAJERO: 'Cajero',
-  COCINA: 'Cocina'
-};
-
 const DESCRIPCION_ROLES = {
   ADMIN: 'Acceso a la administración del sistema.',
   CAJERO: 'Acceso a pedidos, caja y comprobantes.',
   COCINA: 'Acceso a la consulta y gestión de pedidos.'
 };
 
-const normalizar = valor =>
-  String(valor ?? '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-const normalizarRol = rol =>
-  String(rol ?? '')
-    .trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, '')
-    .replace('ADMINISTRADOR', 'ADMIN');
-
 const estaActivo = estado =>
   estado === true ||
   estado === 1 ||
   ['true', '1', 'activo'].includes(
-    normalizar(estado)
+    normalizeText(estado)
   );
 
 const mismoId = (a, b) =>
@@ -67,7 +52,7 @@ function validarRespuesta(respuesta) {
   const datos = respuesta?.data ?? respuesta;
 
   if (
-    normalizar(datos?.type) === 'error' ||
+    normalizeText(datos?.type) === 'error' ||
     datos?.success === false
   ) {
     throw new Error(
@@ -125,7 +110,7 @@ function convertirUsuario(usuario) {
     nombre: usuario.nombre || '',
     apellido: usuario.apellido || '',
     correo: usuario.correo || '',
-    rol: normalizarRol(usuario.rol),
+    rol: normalizeRole(usuario.rol),
     estado: estaActivo(usuario.estado)
   };
 }
@@ -157,7 +142,7 @@ function Usuarios() {
   const { usuario: actual } = useAuth();
 
   const esAdmin =
-    normalizarRol(actual?.rol) === 'ADMIN';
+    normalizeRole(actual?.rol) === 'ADMIN';
 
   const [usuarios, setUsuarios] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -291,8 +276,8 @@ function Usuarios() {
       `${usuario.nombre} ${usuario.apellido}`,
       usuario.correo
     ].some(valor =>
-      normalizar(valor).includes(
-        normalizar(busqueda)
+      normalizeText(valor).includes(
+        normalizeText(busqueda)
       )
     );
 
@@ -468,7 +453,7 @@ function Usuarios() {
     }
 
     if (!Object.prototype.hasOwnProperty.call(
-      ROLES,
+      ROLE_NAMES,
       form.rol
     )) {
       return 'Selecciona un rol válido.';
@@ -1050,7 +1035,7 @@ function Usuarios() {
                 Todos los roles
               </option>
 
-              {Object.entries(ROLES).map(
+              {Object.entries(ROLE_NAMES).map(
                 ([valor, nombre]) => (
                   <option key={valor} value={valor}>
                     {nombre}
@@ -1243,7 +1228,7 @@ function Usuarios() {
                               usuario.rol.toLowerCase()
                             }`}
                           >
-                            {ROLES[usuario.rol] ||
+                            {ROLE_NAMES[usuario.rol] ||
                               usuario.rol ||
                               'Sin rol'}
                           </span>
@@ -1605,7 +1590,7 @@ function Usuarios() {
                     disabled={protegerRol}
                     required
                   >
-                    {Object.entries(ROLES).map(
+                    {Object.entries(ROLE_NAMES).map(
                       ([valor, nombre]) => (
                         <option
                           key={valor}
@@ -1746,7 +1731,7 @@ function Usuarios() {
                   <span>Rol</span>
 
                   <strong>
-                    {ROLES[seleccionado.rol] ||
+                    {ROLE_NAMES[seleccionado.rol] ||
                       seleccionado.rol}
                   </strong>
                 </div>
@@ -1808,7 +1793,7 @@ function Usuarios() {
 
         <div>
 
-          {Object.entries(ROLES).map(
+          {Object.entries(ROLE_NAMES).map(
             ([rol, nombre]) => (
               <p key={rol}>
                 <strong>{nombre}:</strong>

@@ -44,6 +44,8 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .user-form .user-active input { width: auto; }
 .catalog-error { max-width: 900px; margin: 20px auto; padding: 16px; color: #824320; background: #fff3df; border-radius: 12px; }
 .catalog-error a { margin-left: 8px; color: #b43d1c; font-weight: 700; }
+.store-notice { padding: 12px 20px; text-align: center; color: #653b08; background: #fff3d8; border-bottom: 1px solid #ead4a5; font-size: 14px; }
+.store-notice a { color: #963018; font-weight: 800; }
 
 /* Shared usability and visual language */
 :root {

@@ -1,29 +1,17 @@
-import api from "../api";
+import { createResource } from '../createResource';
+import api from '../api';
 
-const RUTA = "/usuario";
+const recurso = createResource('/usuario');
 
 export async function login(correo, password) {
-  const { data } = await api.post(`${RUTA}/login`, { correo, password });
+  const { data } = await api.post('/usuario/login', { correo, password });
   return data;
 }
 
-export async function listarUsuarios() {
-  const { data } = await api.get(`${RUTA}/listar`);
-  return data;
-}
+export const listarUsuarios = recurso.listar;
+export const buscarUsuarioPorId = recurso.buscarPorId;
 
-export async function crearUsuario(usuario) {
-  // usuario: { nombre, apellido, correo, password, rol, estado }
-  const { data } = await api.post(`${RUTA}/insertar`, usuario);
-  return data;
-}
-
-export async function actualizarUsuario(idUsuario, usuario) {
-  const { data } = await api.put(`${RUTA}/actualizar/${idUsuario}`, usuario);
-  return data;
-}
-
-export async function eliminarUsuario(idUsuario) {
-  const { data } = await api.delete(`${RUTA}/eliminar/${idUsuario}`);
-  return data;
-}
+// usuario: { nombre, apellido, correo, password, rol, estado }
+export const crearUsuario = recurso.crear;
+export const actualizarUsuario = recurso.actualizar;
+export const eliminarUsuario = recurso.eliminar;

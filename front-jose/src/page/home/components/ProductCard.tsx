@@ -1,73 +1,52 @@
-import React from "react";
+import React, { useState } from "react";
 import { Producto } from "../home";
+import { formatCurrency } from "../../../utils/format";
 
 interface Props {
   producto: Producto;
   agregarProducto: (producto: Producto) => void;
 }
 
-export default function ProductCard({
-  producto,
-  agregarProducto,
-}: Props) {
+const IMAGEN_FALLBACK = "/focarela.jpg";
 
-  const precioFinal = producto.precio;
+export default function ProductCard({ producto, agregarProducto }: Props) {
+  const [imagen, setImagen] = useState(producto.imagen || IMAGEN_FALLBACK);
 
   return (
-
-    <div className="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl hover:scale-105 duration-300">
-
-      {/* Imagen */}
-
-      <div className="h-52 overflow-hidden">
-
+    <article className="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl duration-300 flex flex-col">
+      <div className="h-52 overflow-hidden bg-gray-100">
         <img
-          src={producto.imagen}
+          src={imagen || IMAGEN_FALLBACK}
           alt={producto.nombre}
-          className="w-full h-full object-cover hover:scale-110 duration-300"
+          className="w-full h-full object-cover hover:scale-105 duration-300"
+          loading="lazy"
+          decoding="async"
+          onError={() => setImagen(IMAGEN_FALLBACK)}
         />
-
       </div>
 
-      {/* Información */}
+      <div className="p-5 sm:p-6 flex flex-col flex-1">
+        <h3 className="text-xl sm:text-2xl font-bold text-gray-800">{producto.nombre}</h3>
 
-      <div className="p-6">
-
-        <h2 className="text-2xl font-bold text-gray-800">
-
-          {producto.nombre}
-
-        </h2>
-
-        <p className="text-gray-500 mt-2 h-12">
-
+        <p className="text-gray-500 mt-2 text-sm sm:text-base flex-1">
           {producto.descripcion}
-
         </p>
 
-        <div className="flex justify-between items-center mt-6">
-
-          <span className="text-2xl font-bold text-red-700">
-
-            S/. {precioFinal}
-
+        <div className="flex justify-between items-center gap-3 mt-6">
+          <span className="text-xl sm:text-2xl font-bold text-red-700">
+            {formatCurrency(producto.precio)}
           </span>
 
           <button
+            type="button"
             onClick={() => agregarProducto(producto)}
-            className="bg-red-700 hover:bg-red-800 text-white px-6 py-3 rounded-xl font-semibold"
+            className="bg-red-700 hover:bg-red-800 text-white px-4 sm:px-6 py-3 rounded-xl font-semibold"
+            aria-label={`Agregar ${producto.nombre} al pedido`}
           >
-
             Agregar
-
           </button>
-
         </div>
-
       </div>
-
-    </div>
-
+    </article>
   );
-
 }
