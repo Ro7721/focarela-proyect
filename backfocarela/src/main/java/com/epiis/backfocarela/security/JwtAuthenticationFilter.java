@@ -3,6 +3,7 @@ package com.epiis.backfocarela.security;
 import java.io.IOException;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.repository.UsuarioRepo;
+import com.epiis.backfocarela.exception.ApiErrorResponse;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -31,33 +33,47 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
-        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
+        boolean streamRoute = "GET".equals(request.getMethod())
+                && "/api/staff/pedidos/stream".equals(request.getServletPath());
+        String token;
+        if (streamRoute) {
+            token = request.getParameter("token");
+            if (token == null || token.isBlank()) {
+                ApiErrorResponse.write(response, HttpStatus.UNAUTHORIZED.value(), "Se requiere un token JWT válido.");
+                return;
+            }
+        } else {
+            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (authorization == null || !authorization.startsWith("Bearer ")) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            token = authorization.substring(7).trim();
         }
 
         try {
-            String userId = jwtService.validateAndGetUserId(authorization.substring(7).trim());
+            String userId = jwtService.validateAndGetUserId(token);
             Usuario usuario = usuarioRepo.findById(userId).orElse(null);
             if (usuario == null || !Boolean.TRUE.equals(usuario.getEstado())) {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Usuario inexistente o inactivo.");
+                if (streamRoute) {
+                    ApiErrorResponse.write(response, HttpStatus.UNAUTHORIZED.value(), "Usuario inexistente o inactivo.");
+                } else {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Usuario inexistente o inactivo.");
+                }
                 return;
             }
 
             CustomUserDetails userDetails = new CustomUserDetails(usuario);
-			System.out.println("========== SEGURIDAD ==========");
-System.out.println("Ruta: " + request.getRequestURI());
-System.out.println("Metodo: " + request.getMethod());
-System.out.println("Rol en BD: " + usuario.getRol());
-System.out.println("Autoridades: " + userDetails.getAuthorities());
-System.out.println("===============================");
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
             SecurityContextHolder.getContext().setAuthentication(authentication);
         } catch (JwtValidationException exception) {
             SecurityContextHolder.clearContext();
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, exception.getMessage());
+            if (streamRoute) {
+                ApiErrorResponse.write(response, HttpStatus.UNAUTHORIZED.value(), "Token JWT inválido o vencido.");
+            } else {
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, exception.getMessage());
+            }
             return;
         }
 

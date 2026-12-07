@@ -3,7 +3,6 @@ export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export interface CheckoutInput {
   nombre: string;
   telefono: string;
-  correo: string;
   direccion: string;
   tipoEntrega: string;
 }
@@ -31,7 +30,6 @@ export function maxLength(value: string, max: number): boolean {
 export function validateCheckout({
   nombre,
   telefono,
-  correo,
   direccion,
   tipoEntrega,
 }: CheckoutInput): Record<string, string> {
@@ -49,20 +47,16 @@ export function validateCheckout({
     errores.telefono = "Ingresa un celular válido de 9 dígitos (empieza con 9).";
   }
 
-  if (correo && !isEmail(correo)) {
-    errores.correo = "Ingresa un correo válido o déjalo vacío.";
-  }
-
   if (!required(tipoEntrega)) {
     errores.tipoEntrega = "Elige cómo quieres recibir tu pedido.";
   }
 
-  if (tipoEntrega === "Delivery" && !required(direccion)) {
+  if (tipoEntrega === "DELIVERY" && !required(direccion)) {
     errores.direccion = "Ingresa la dirección de entrega.";
   }
 
-  if (tipoEntrega !== "Delivery" && !maxLength(direccion, 200)) {
-    errores.direccion = "La referencia no debe superar los 200 caracteres.";
+  if (!maxLength(direccion, 200)) {
+    errores.direccion = "La dirección no debe superar los 200 caracteres.";
   }
 
   return errores;

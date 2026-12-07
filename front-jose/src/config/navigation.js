@@ -21,13 +21,19 @@ export const PAGES = {
     label: 'Dashboard',
     path: '/admin/dashboard',
     icon: 'home',
-    roles: ['ADMIN', 'CAJERO', 'COCINA'],
+    roles: ['ADMIN', 'CAJERO'],
   },
   Pedidos: {
     label: 'Pedidos',
     path: '/admin/pedidos',
     icon: 'coffee',
-    roles: ['ADMIN', 'CAJERO', 'COCINA'],
+    roles: ['ADMIN', 'CAJERO'],
+  },
+  Cocina: {
+    label: 'Cocina',
+    path: '/admin/cocina',
+    icon: 'coffee',
+    roles: ['COCINA'],
   },
   Caja: {
     label: 'Caja',

@@ -1,0 +1,76 @@
+.storefront {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.storefront .category-filter-scroll {
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 767px) {
+  .storefront input,
+  .storefront select,
+  .storefront textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .storefront button {
+    min-height: 44px;
+  }
+
+  .storefront .store-nav-button {
+    padding-block: 10px;
+  }
+
+  .storefront .cart-quantity-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .storefront .cart-remove-button {
+    padding: 8px 10px;
+  }
+
+  .storefront .checkout-overlay {
+    align-items: stretch;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .storefront .checkout-dialog {
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 16px;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .storefront .order-success-overlay {
+    align-items: stretch;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .storefront .order-success-dialog {
+    display: flex;
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0;
+    padding: 24px 16px;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

@@ -5,7 +5,13 @@ info:
     Especificacion de los endpoints REST del backend Focarela.
     La mayoria de rutas requiere un JWT. Use el boton Authorize e introduzca el
     token recibido en POST /usuario/login. Los permisos efectivos dependen del rol
-    del usuario autenticado.
+    del usuario autenticado. El JWT vence a los 15 minutos por defecto
+    (FOCARELA_JWT_EXPIRATION_MS=900000). Los errores de API tienen type, message,
+    listMessage y success; códigos comunes: 400 validación, 401 no autenticado,
+    403 rol insuficiente, 404 no encontrado, 409 conflicto, 413 cuerpo demasiado
+    grande, 429 límite excedido y 500 error no previsto. Algunos errores de negocio
+    históricos se devuelven como type=error dentro de una respuesta HTTP 200; revise
+    también el campo type además del código HTTP.
   version: 1.0.0
 servers:
   - url: http://localhost:8080
@@ -24,12 +30,120 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/publico/pedidos:
+    post:
+      tags: [Pedidos]
+      summary: Crear pedido sin cuenta
+      description: |
+        Calcula los precios en el servidor. Un honeypot no vacío se rechaza con HTTP 400
+        y no crea pedidos. Errores de validación, tamaño y frecuencia usan el formato
+        JSON {type, message, listMessage, success}. Límite por defecto de 20 solicitudes
+        por IP en 10 minutos y cuerpo de 16384 bytes. La clave de idempotencia tiene
+        vigencia de 24 horas por defecto.
+      security: []
+      x-required-roles: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, telefono, tipoEntrega, detalles]
+              properties:
+                nombre: { type: string, maxLength: 100, pattern: "^[\\p{L}\\p{M} .'-]+$" }
+                telefono: { type: string, pattern: '^9[0-9]{8}$' }
+                tipoEntrega: { type: string, enum: [DELIVERY, RECOJO] }
+                direccion: { type: string, maxLength: 200, description: Obligatoria para DELIVERY. }
+                sitioWeb: { type: string, description: Honeypot; dejar vacío. }
+                detalles:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items:
+                    type: object
+                    required: [idProducto, cantidad]
+                    properties:
+                      idProducto: { type: string, maxLength: 36 }
+                      cantidad: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '201':
+          description: Confirmacion del pedido.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  codigo: { type: string, format: uuid }
+                  estado: { type: string, example: Pendiente }
+                  total: { type: number }
+                  numOrden: { type: integer, description: Número correlativo diario del pedido. }
+        '400':
+          description: Datos inválidos o honeypot lleno; no se crea el pedido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409': { description: La clave corresponde a una solicitud diferente. }
+        '413':
+          description: Cuerpo demasiado grande.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Límite de solicitudes excedido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500': { description: Error interno. }
+  /api/staff/pedidos/stream:
+    get:
+      tags: [Pedidos]
+      summary: Escuchar eventos de pedidos del personal
+      description: |
+        Stream SSE exclusivo para ADMIN, CAJERO y COCINA. El JWT se valida con
+        la misma firma y contra un usuario activo. El token viaja en el query string
+        por limitación aceptada solo para uso local; las URL pueden quedar en logs
+        e historial. La tienda pública no debe conectarse a este stream.
+        Eventos: pedido_creado y pedido_actualizado; cada dato incluye id, estado
+        y resumen con nombreCliente y cantidadItems (suma de unidades del pedido).
+      security: []
+      x-required-roles: [ADMIN, CAJERO, COCINA]
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: JWT de un usuario activo con rol permitido.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Flujo de eventos Server-Sent Events.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401':
+          description: Token ausente, inválido, vencido o usuario inactivo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Rol no permitido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /usuario/login:
     post:
       tags: [Autenticacion y usuarios]
       summary: Iniciar sesion y obtener un JWT
       description: Valida correo, contrasena y estado activo del usuario. No requiere token.
       security: []
+      x-required-roles: []
       requestBody:
         required: true
         content:
@@ -178,7 +292,7 @@ paths:
     post:
       tags: [Productos y categorias]
       summary: Crear producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       requestBody:
         required: true
         content:
@@ -199,11 +313,13 @@ paths:
   /producto/listar:
     get:
       tags: [Productos y categorias]
-      summary: Listar productos
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      summary: Listar productos activos del menú público
+      description: Devuelve solo productos activos. Para el panel administrativo, usar GET /producto/admin/listar con rol ADMIN.
+      security: []
+      x-required-roles: []
       responses:
         '200':
-          description: Productos registrados.
+          description: Productos activos.
           content:
             application/json:
               schema:
@@ -213,8 +329,10 @@ paths:
   /producto/buscar/{idProducto}:
     get:
       tags: [Productos y categorias]
-      summary: Consultar producto por ID
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      summary: Consultar producto activo por ID
+      description: Ruta pública; devuelve 404 si el producto no existe o está inactivo.
+      security: []
+      x-required-roles: []
       parameters:
         - $ref: '#/components/parameters/IdProducto'
       responses:
@@ -224,11 +342,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductoResponse'
+        '404':
+          description: Producto inexistente o inactivo.
   /producto/buscar:
     get:
       tags: [Productos y categorias]
-      summary: Buscar productos por nombre
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      summary: Buscar productos activos por nombre
+      description: Ruta pública; los resultados incluyen solo productos activos.
+      security: []
+      x-required-roles: []
       parameters:
         - name: nombre
           in: query
@@ -247,8 +369,10 @@ paths:
   /producto/categoria/{idCategoria}:
     get:
       tags: [Productos y categorias]
-      summary: Listar productos por categoria
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      summary: Listar productos activos por categoria
+      description: Ruta pública; los resultados incluyen solo productos activos.
+      security: []
+      x-required-roles: []
       parameters:
         - $ref: '#/components/parameters/IdCategoria'
       responses:
@@ -260,11 +384,32 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ProductoResponse'
+  /producto/admin/listar:
+    get:
+      tags: [Productos y categorias]
+      summary: Listar todos los productos para el panel administrativo
+      description: Incluye productos activos e inactivos. Usar desde el panel admin con token ADMIN.
+      x-required-roles: [ADMIN]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Todos los productos registrados, activos e inactivos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductoResponse'
+        '401':
+          description: No autenticado.
+        '403':
+          description: Rol insuficiente.
   /producto/actualizar/{idProducto}:
     put:
       tags: [Productos y categorias]
       summary: Actualizar producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdProducto'
       requestBody:
@@ -284,7 +429,7 @@ paths:
     delete:
       tags: [Productos y categorias]
       summary: Dar de baja un producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdProducto'
       responses:
@@ -299,7 +444,7 @@ paths:
     get:
       tags: [Productos y categorias]
       summary: Listar categorias de producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: []
       responses:
         '200':
           description: Categorias registradas.
@@ -313,7 +458,7 @@ paths:
     post:
       tags: [Productos y categorias]
       summary: Crear categoria de producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       requestBody:
         required: true
         content:
@@ -331,7 +476,7 @@ paths:
     put:
       tags: [Productos y categorias]
       summary: Actualizar categoria de producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdCategoria'
       requestBody:
@@ -351,7 +496,7 @@ paths:
     delete:
       tags: [Productos y categorias]
       summary: Eliminar categoria de producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdCategoria'
       responses:
@@ -362,7 +507,7 @@ paths:
     post:
       tags: [Clientes]
       summary: Crear cliente
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       requestBody:
         required: true
         content:
@@ -380,7 +525,7 @@ paths:
     get:
       tags: [Clientes]
       summary: Listar clientes
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       responses:
         '200':
           description: Clientes registrados.
@@ -394,7 +539,7 @@ paths:
     get:
       tags: [Clientes]
       summary: Consultar cliente por ID
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       parameters:
         - $ref: '#/components/parameters/IdCliente'
       responses:
@@ -408,7 +553,7 @@ paths:
     get:
       tags: [Clientes]
       summary: Buscar clientes por nombre
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       parameters:
         - name: nombre
           in: query
@@ -428,7 +573,7 @@ paths:
     put:
       tags: [Clientes]
       summary: Actualizar cliente
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       parameters:
         - $ref: '#/components/parameters/IdCliente'
       requestBody:
@@ -448,7 +593,7 @@ paths:
     delete:
       tags: [Clientes]
       summary: Eliminar cliente
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       parameters:
         - $ref: '#/components/parameters/IdCliente'
       responses:
@@ -463,7 +608,7 @@ paths:
     post:
       tags: [Pedidos]
       summary: Crear pedido con sus productos
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN, CAJERO]
       requestBody:
         required: true
         content:
@@ -545,7 +690,7 @@ paths:
     delete:
       tags: [Pedidos]
       summary: Eliminar pedido
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdPedido'
       responses:
@@ -730,7 +875,7 @@ paths:
     delete:
       tags: [Ventas]
       summary: Eliminar venta sin comprobante
-      x-required-roles: [ADMIN]
+      x-required-roles: [ADMIN, CAJERO]
       parameters:
         - $ref: '#/components/parameters/IdVenta'
       responses:
@@ -1288,7 +1433,7 @@ paths:
     post:
       tags: [Detalles de venta]
       summary: Crear detalle de venta
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       requestBody:
         required: true
         content:
@@ -1306,7 +1451,7 @@ paths:
     get:
       tags: [Detalles de venta]
       summary: Listar detalles de venta
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       responses:
         '200':
           description: Detalles registrados.
@@ -1320,7 +1465,7 @@ paths:
     get:
       tags: [Detalles de venta]
       summary: Consultar detalle por ID
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdDetalleVenta'
       responses:
@@ -1334,7 +1479,7 @@ paths:
     get:
       tags: [Detalles de venta]
       summary: Listar detalles de una venta
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdVenta'
       responses:
@@ -1350,7 +1495,7 @@ paths:
     get:
       tags: [Detalles de venta]
       summary: Listar detalles por producto
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdProducto'
       responses:
@@ -1366,7 +1511,7 @@ paths:
     put:
       tags: [Detalles de venta]
       summary: Actualizar detalle de venta
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdDetalleVenta'
       requestBody:
@@ -1386,7 +1531,7 @@ paths:
     delete:
       tags: [Detalles de venta]
       summary: Eliminar detalle de venta
-      x-required-roles: [ADMIN, CAJERO, COCINA]
+      x-required-roles: [ADMIN]
       parameters:
         - $ref: '#/components/parameters/IdDetalleVenta'
       responses:
@@ -1478,6 +1623,16 @@ components:
       schema:
         type: string
   schemas:
+    ErrorResponse:
+      type: object
+      required: [type, message, listMessage, success]
+      properties:
+        type: { type: string, example: error }
+        message: { type: string }
+        listMessage:
+          type: array
+          items: { type: string }
+        success: { type: boolean, example: false }
     GenericResponse:
       type: object
       properties:

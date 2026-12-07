@@ -1,0 +1,129 @@
+.app-shell {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  min-width: 0;
+}
+
+.app-content {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-menu-toggle,
+.app-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .app-shell {
+    display: block;
+  }
+
+  .app-content {
+    width: 100%;
+    padding-top: 58px;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 1201;
+    inset: 0 auto 0 0;
+    width: min(84vw, 290px) !important;
+    min-width: 0 !important;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 18px 0 !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+  }
+
+  .sidebar.sidebar-abierto {
+    transform: translateX(0);
+  }
+
+  .sidebar-logo {
+    justify-content: flex-start !important;
+    padding: 0 18px 18px !important;
+  }
+
+  .sidebar-logo-img {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .sidebar-logo-text,
+  .sidebar-account-name,
+  .sidebar-account-role,
+  .sidebar-footer {
+    display: initial !important;
+  }
+
+  .sidebar-item {
+    justify-content: flex-start !important;
+    padding: 13px 18px !important;
+    font-size: 14px !important;
+  }
+
+  .sidebar-item .sidebar-icon {
+    font-size: 16px;
+  }
+
+  .sidebar-account {
+    display: flex !important;
+  }
+
+  .sidebar-logout {
+    justify-content: flex-start !important;
+    font-size: 14px !important;
+    padding: 10px 12px !important;
+  }
+
+  .app-menu-toggle {
+    position: fixed;
+    z-index: 1203;
+    top: 8px;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 48px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #e6e0d9;
+    border-radius: 10px;
+    color: #292522;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(41, 37, 34, .12);
+    font-weight: 700;
+  }
+
+  .app-menu-toggle > span:first-child {
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .app-sidebar-backdrop {
+    position: fixed;
+    z-index: 1200;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgba(20, 17, 15, .48);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}

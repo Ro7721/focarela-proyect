@@ -17,7 +17,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String correo) throws UsernameNotFoundException {
-        return usuarioRepo.findByCorreo(correo)
+        return usuarioRepo.findByCorreoIgnoreCase(correo)
                 .map(CustomUserDetails::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciales incorrectas."));
     }

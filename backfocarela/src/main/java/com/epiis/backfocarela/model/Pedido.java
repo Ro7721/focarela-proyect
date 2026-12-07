@@ -14,7 +14,7 @@ public class Pedido {
     private String idPedido;
 
     @ManyToOne
-    @JoinColumn(name = "idUsuario", nullable = false)
+    @JoinColumn(name = "idUsuario")
     private Usuario usuario;
 
     @ManyToOne

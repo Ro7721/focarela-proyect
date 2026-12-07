@@ -1,312 +1,265 @@
-
 package com.epiis.backfocarela.business;
 
-import com.epiis.backfocarela.dto.request.RequestDetallePedido;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import com.epiis.backfocarela.dto.request.RequestPedido;
 import com.epiis.backfocarela.dto.response.ResponseDetallePedido;
 import com.epiis.backfocarela.dto.response.ResponsePedido;
-import com.epiis.backfocarela.model.DetallePedido;
-import com.epiis.backfocarela.model.Pedido;
-import com.epiis.backfocarela.model.Producto;
-import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.model.Cliente;
-import com.epiis.backfocarela.repository.DetallePedidoRepo;
-import com.epiis.backfocarela.repository.PedidoRepo;
-import com.epiis.backfocarela.repository.ProductoRepo;
-import com.epiis.backfocarela.repository.UsuarioRepo;
+import com.epiis.backfocarela.model.Pedido;
+import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.repository.ClienteRepo;
-import java.time.LocalDate;
-import java.time.ZoneId;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import com.epiis.backfocarela.repository.PedidoRepo;
+import com.epiis.backfocarela.repository.UsuarioRepo;
 
 @Service
 public class BusinessPedido {
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+
+    private static final Set<String> ESTADOS = Set.of(
+            "Pendiente", "En cocina", "Listo", "Entregado");
 
     private final PedidoRepo pedidoRepo;
     private final UsuarioRepo usuarioRepo;
     private final ClienteRepo clienteRepo;
-    private final ProductoRepo productoRepo;
-    private final DetallePedidoRepo detallePedidoRepo;
+    private final PedidoWriter pedidoWriter;
+    private final PedidoMapper pedidoMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BusinessPedido(
             PedidoRepo pedidoRepo,
             UsuarioRepo usuarioRepo,
             ClienteRepo clienteRepo,
-            ProductoRepo productoRepo,
-            DetallePedidoRepo detallePedidoRepo) {
+            PedidoWriter pedidoWriter,
+            PedidoMapper pedidoMapper,
+            ApplicationEventPublisher eventPublisher) {
 
         this.pedidoRepo = pedidoRepo;
         this.usuarioRepo = usuarioRepo;
         this.clienteRepo = clienteRepo;
-        this.productoRepo = productoRepo;
-        this.detallePedidoRepo = detallePedidoRepo;
+        this.pedidoWriter = pedidoWriter;
+        this.pedidoMapper = pedidoMapper;
+        this.eventPublisher = eventPublisher;
     }
-
-    // MAPEAR DETALLE
-    private ResponseDetallePedido mapDetalle(DetallePedido detalle) {
-
-        ResponseDetallePedido response = new ResponseDetallePedido();
-
-        BigDecimal precioUnitario = detalle.getPrecioUnitario();
-
-        response.setIdDetalle(detalle.getIdDetalle());
-        response.setIdProducto(detalle.getProducto().getIdProducto());
-        response.setProductoNombre(detalle.getProducto().getNombre());
-        response.setPrecioUnitario(precioUnitario);
-        response.setCantidad(detalle.getCantidad());
-
-        response.setSubtotal(
-                precioUnitario.multiply(
-                        BigDecimal.valueOf(detalle.getCantidad())
-                )
-        );
-
-        return response;
-    }
-
-    // MAPEAR PEDIDO
-    private ResponsePedido mapPedido(Pedido pedido) {
-
-        ResponsePedido response = new ResponsePedido();
-
-        response.success();
-        response.setIdPedido(pedido.getIdPedido());
-
-        response.setIdCliente(
-                pedido.getCliente() == null
-                        ? null
-                        : pedido.getCliente().getIdCliente()
-        );
-
-        response.setIdUsuario(
-                pedido.getUsuario() == null
-                        ? null
-                        : pedido.getUsuario().getIdUsuario()
-        );
-
-        response.setFecha(pedido.getFecha());
-        response.setEstado(pedido.getEstado());
-		response.setTipoEntrega(pedido.getTipoEntrega());
-		response.setMetodoPago(pedido.getMetodoPago());
-		response.setReferencia(pedido.getReferencia());
-		response.setNumOrden(pedido.getNumOrden());
-        List<ResponseDetallePedido> detalles = detallePedidoRepo
-                .findByPedido_IdPedido(pedido.getIdPedido())
-                .stream()
-                .map(this::mapDetalle)
-                .collect(Collectors.toList());
-
-        response.setDetalles(detalles);
-
-        response.setTotal(
-                detalles.stream()
-                        .map(ResponseDetallePedido::getSubtotal)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add)
-        );
-
-        return response;
-    }
-
-    // GUARDAR DETALLES
-    private void guardarDetalles(
-            Pedido pedido,
-            List<RequestDetallePedido> detalles) {
-
-        if (detalles == null) {
-            return;
-        }
-
-        for (RequestDetallePedido item : detalles) {
-
-            if (item.getCantidad() == null || item.getCantidad() <= 0) {
-                throw new IllegalArgumentException(
-                        "La cantidad debe ser mayor que cero"
-                );
-            }
-
-            Producto producto = productoRepo
-                    .findById(item.getIdProducto())
-                    .orElseThrow(() -> new RuntimeException(
-                            "Producto no encontrado: " + item.getIdProducto()
-                    ));
-
-            if (producto.getPrecio() == null
-                    || producto.getPrecio().signum() < 0) {
-                throw new IllegalArgumentException(
-                        "El producto no tiene un precio valido"
-                );
-            }
-
-            DetallePedido detalle = new DetallePedido();
-
-            detalle.setIdDetalle(UUID.randomUUID().toString());
-            detalle.setPedido(pedido);
-            detalle.setProducto(producto);
-            detalle.setCantidad(item.getCantidad());
-
-            // PRECIO OBTENIDO DIRECTAMENTE DEL BACKEND
-            detalle.setPrecioUnitario(producto.getPrecio());
-
-            detallePedidoRepo.save(detalle);
-        }
-    }
-
-
-	// GENERAR NUMERO DE ORDEN DIARIO
-	private Integer generarNumOrden(LocalDate fecha) {
-
-		pedidoRepo.incrementarCorrelativoDiario(fecha);
-
-		Integer numero =
-				pedidoRepo.obtenerCorrelativoDiario(fecha);
-
-		if (numero == null) {
-			throw new IllegalStateException(
-				"No se pudo generar el numero de orden"
-			);
-		}
-
-		return numero;
-	}
 
     // INSERTAR PEDIDO
     @Transactional
     public ResponsePedido insert(RequestPedido request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del pedido son obligatorios.");
+        }
+        if (esVacio(request.getIdCliente()) || esVacio(request.getIdUsuario())) {
+            throw new IllegalArgumentException("El cliente y el usuario son obligatorios.");
+        }
+
+        validarTexto(request.getReferencia(), 200, "La referencia no debe superar los 200 caracteres.");
+        validarTexto(request.getTipoEntrega(), 30, "El tipo de entrega no debe superar los 30 caracteres.");
+        validarTexto(request.getMetodoPago(), 50, "El método de pago no debe superar los 50 caracteres.");
+
+        Cliente cliente = clienteRepo.findById(request.getIdCliente())
+                .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado."));
+
+        Usuario usuario = usuarioRepo.findById(request.getIdUsuario())
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+
+        LocalDateTime fechaActual = LocalDateTime.now(ZONA_LIMA);
 
         Pedido pedido = new Pedido();
-
         pedido.setIdPedido(UUID.randomUUID().toString());
-
-        Cliente cliente = clienteRepo
-                .findById(request.getIdCliente())
-                .orElseThrow(() -> new RuntimeException(
-                        "Cliente no encontrado"
-                ));
-
-        Usuario usuario = usuarioRepo
-                .findById(request.getIdUsuario())
-                .orElseThrow(() -> new RuntimeException(
-                        "Usuario no encontrado"
-                ));
-
         pedido.setCliente(cliente);
         pedido.setUsuario(usuario);
-        LocalDateTime fechaActual =
-        LocalDateTime.now(ZoneId.of("America/Lima"));
-		pedido.setFecha(fechaActual);
-        pedido.setEstado(request.getEstado());
-		pedido.setTipoEntrega(request.getTipoEntrega());
-		pedido.setMetodoPago(request.getMetodoPago());
-		pedido.setReferencia(request.getReferencia());
-		pedido.setNumOrden(generarNumOrden(fechaActual.toLocalDate()));
+        pedido.setFecha(fechaActual);
+        pedido.setEstado(normalizarEstado(request.getEstado(), "Pendiente"));
+        pedido.setTipoEntrega(limpiar(request.getTipoEntrega()));
+        pedido.setMetodoPago(limpiar(request.getMetodoPago()));
+        pedido.setReferencia(limpiar(request.getReferencia()));
+        pedido.setNumOrden(pedidoWriter.generarNumOrden(fechaActual.toLocalDate()));
+
         pedidoRepo.save(pedido);
+        pedidoWriter.guardarDetalles(pedido, request.getDetalles());
 
-        guardarDetalles(pedido, request.getDetalles());
-
-        ResponsePedido response = mapPedido(pedido);
-
+        ResponsePedido response = pedidoMapper.map(pedido);
         response.addMessage("Pedido registrado correctamente.");
-
         return response;
     }
 
     // LISTAR PEDIDOS
     public List<ResponsePedido> getAll() {
-
-        return pedidoRepo.findAll()
-                .stream()
-                .map(this::mapPedido)
-                .collect(Collectors.toList());
+        return pedidoMapper.listarTodos();
     }
 
     // BUSCAR PEDIDO POR ID
     public ResponsePedido getById(String id) {
-
         Pedido pedido = pedidoRepo.findById(id).orElse(null);
-
         if (pedido == null) {
-
             ResponsePedido response = new ResponsePedido();
-
             response.error();
-            response.addMessage("El pedido no existe");
-
+            response.addMessage("El pedido no existe.");
             return response;
         }
-
-        return mapPedido(pedido);
+        return pedidoMapper.map(pedido);
     }
 
     // ACTUALIZAR PEDIDO
     @Transactional
     public ResponsePedido update(String id, RequestPedido request) {
-
         Pedido pedido = pedidoRepo.findById(id).orElse(null);
-
         if (pedido == null) {
-
             ResponsePedido response = new ResponsePedido();
-
             response.error();
-            response.addMessage("El pedido no existe");
-
+            response.addMessage("El pedido no existe.");
             return response;
         }
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del pedido son obligatorios.");
+        }
 
-        Cliente cliente = clienteRepo
-                .findById(request.getIdCliente())
-                .orElseThrow(() -> new RuntimeException(
-                        "Cliente no encontrado"
-                ));
+        String estadoActual = pedido.getEstado();
+        String estadoSolicitado = esVacio(request.getEstado())
+                ? estadoActual
+                : normalizarEstado(request.getEstado(), estadoActual);
 
-        Usuario usuario = usuarioRepo
-                .findById(request.getIdUsuario())
-                .orElseThrow(() -> new RuntimeException(
-                        "Usuario no encontrado"
-                ));
+        String rol = rolActual();
+        validarTransicion(estadoActual, estadoSolicitado, rol);
+        if ("COCINA".equals(rol) && (request.getDetalles() != null
+                || !esVacio(request.getIdCliente()) || !esVacio(request.getIdUsuario())
+                || request.getTipoEntrega() != null || request.getMetodoPago() != null
+                || request.getReferencia() != null)) {
+            throw new AccessDeniedException("Cocina solo puede cambiar el estado de preparación del pedido.");
+        }
+        validarTexto(request.getReferencia(), 200, "La referencia no debe superar los 200 caracteres.");
+        validarTexto(request.getTipoEntrega(), 30, "El tipo de entrega no debe superar los 30 caracteres.");
+        validarTexto(request.getMetodoPago(), 50, "El método de pago no debe superar los 50 caracteres.");
 
-        pedido.setCliente(cliente);
-        pedido.setUsuario(usuario);
-        pedido.setEstado(request.getEstado());
-		pedido.setTipoEntrega(request.getTipoEntrega());
-		pedido.setMetodoPago(request.getMetodoPago());	
-		pedido.setReferencia(request.getReferencia());	
+        if (!esVacio(request.getIdCliente())) {
+            Cliente cliente = clienteRepo.findById(request.getIdCliente())
+                    .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado."));
+            pedido.setCliente(cliente);
+        }
+        if (!esVacio(request.getIdUsuario())) {
+            Usuario usuario = usuarioRepo.findById(request.getIdUsuario())
+                    .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+            pedido.setUsuario(usuario);
+        }
+
+        pedido.setEstado(estadoSolicitado);
+        if (request.getTipoEntrega() != null) {
+            pedido.setTipoEntrega(limpiar(request.getTipoEntrega()));
+        }
+        if (request.getMetodoPago() != null) {
+            pedido.setMetodoPago(limpiar(request.getMetodoPago()));
+        }
+        if (request.getReferencia() != null) {
+            pedido.setReferencia(limpiar(request.getReferencia()));
+        }
+
         pedidoRepo.save(pedido);
 
         if (request.getDetalles() != null) {
-
-            detallePedidoRepo.deleteByPedido_IdPedido(
-                    pedido.getIdPedido()
-            );
-
-            guardarDetalles(pedido, request.getDetalles());
+            pedidoWriter.guardarDetalles(pedido, request.getDetalles());
         }
 
-        ResponsePedido response = mapPedido(pedido);
+        ResponsePedido response = pedidoMapper.map(pedido);
+        if (!estadoActual.equals(estadoSolicitado)) {
+            int cantidadItems = response.getDetalles().stream()
+                    .map(ResponseDetallePedido::getCantidad)
+                    .filter(cantidad -> cantidad != null)
+                    .mapToInt(Integer::intValue).sum();
+            String nombreCliente = pedido.getCliente() == null ? "" : pedido.getCliente().getNombre();
+            eventPublisher.publishEvent(new PedidoRealtimeEvent("pedido_actualizado",
+                    new PedidoRealtimeEvent.Payload(pedido.getIdPedido(), pedido.getEstado(),
+                            new PedidoRealtimeEvent.Resumen(nombreCliente, cantidadItems))));
+        }
         response.addMessage("Pedido actualizado correctamente.");
-
         return response;
     }
 
     // ELIMINAR PEDIDO
     @Transactional
     public void delete(String id) {
+        String rol = rolActual();
+        if (!"ADMIN".equals(rol)) {
+            throw new AccessDeniedException("Solo ADMIN puede eliminar pedidos.");
+        }
 
         Pedido pedido = pedidoRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException(
-                        "Pedido no encontrado"
-                ));
+                .orElseThrow(() -> new NoSuchElementException("Pedido no encontrado."));
 
-        detallePedidoRepo.deleteByPedido_IdPedido(id);
-
+        pedidoWriter.eliminarDetalles(id);
         pedidoRepo.delete(pedido);
+    }
+
+    private void validarTransicion(String actual, String siguiente, String rol) {
+        if (actual == null || actual.equals(siguiente)) {
+            return;
+        }
+        if (!ESTADOS.contains(siguiente)) {
+            throw new IllegalArgumentException("Estado de pedido no válido.");
+        }
+        boolean permitida = switch (rol) {
+            case "ADMIN" -> true;
+            case "COCINA" -> ("Pendiente".equals(actual) && "En cocina".equals(siguiente))
+                    || ("En cocina".equals(actual) && "Listo".equals(siguiente));
+            case "CAJERO" -> "Listo".equals(actual) && "Entregado".equals(siguiente);
+            default -> false;
+        };
+        if (!permitida) {
+            throw new AccessDeniedException(
+                    "El rol " + rol + " no puede pasar un pedido de '" + actual + "' a '" + siguiente + "'.");
+        }
+    }
+
+    private String rolActual() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new AccessDeniedException("Se requiere autenticación para cambiar el estado del pedido.");
+        }
+        return authentication.getAuthorities().stream()
+                .map(authority -> authority.getAuthority())
+                .filter(authority -> authority.startsWith("ROLE_"))
+                .map(authority -> authority.substring("ROLE_".length()))
+                .filter(role -> Set.of("ADMIN", "CAJERO", "COCINA").contains(role))
+                .findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Rol sin permiso para modificar pedidos."));
+    }
+
+    private String normalizarEstado(String estado, String porDefecto) {
+        if (esVacio(estado)) {
+            return porDefecto;
+        }
+        String valor = estado.trim();
+        for (String candidato : ESTADOS) {
+            if (candidato.equalsIgnoreCase(valor)) {
+                return candidato;
+            }
+        }
+        throw new IllegalArgumentException(
+                "Estado de pedido no válido. Usa: Pendiente, En cocina, Listo o Entregado.");
+    }
+
+    private void validarTexto(String valor, int maximo, String mensaje) {
+        if (valor != null && valor.trim().length() > maximo) {
+            throw new IllegalArgumentException(mensaje);
+        }
+    }
+
+    private String limpiar(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
+    }
+
+    private boolean esVacio(String valor) {
+        return valor == null || valor.isBlank();
     }
 }

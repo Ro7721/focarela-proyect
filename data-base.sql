@@ -1,4 +1,14 @@
-CREATE DATABASE IF NOT EXISTS focarela;
+-- ============================================================
+-- Esquema de base de datos Focarela
+-- Motor: MySQL 8+
+-- Uso: crear la base desde cero con este script antes de iniciar
+--      el backend (spring.jpa.hibernate.ddl-auto = none).
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS focarela
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
 USE focarela;
 
 -- ===========================
@@ -13,7 +23,7 @@ CREATE TABLE Usuario (
     password VARCHAR(255) NOT NULL,
     rol VARCHAR(50) NOT NULL,
     estado BOOLEAN DEFAULT TRUE,
-    fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP
+    fecha_creacion DATE DEFAULT (CURRENT_DATE)
 );
 
 -- ===========================
@@ -25,7 +35,8 @@ CREATE TABLE Cliente (
     nombre VARCHAR(100) NOT NULL,
     telefono VARCHAR(20),
     correo VARCHAR(150),
-    direccion VARCHAR(200)
+    direccion VARCHAR(200),
+    INDEX idx_cliente_telefono (telefono)
 );
 
 -- ===========================
@@ -48,8 +59,11 @@ CREATE TABLE Producto (
     nombre VARCHAR(100) NOT NULL,
     descripcion TEXT,
     precio DECIMAL(10,2) NOT NULL,
-    imagen VARCHAR(255),
+    -- La imagen se guarda como URL o base64; el modelo la declara LONGTEXT.
+    imagen LONGTEXT,
     estado BOOLEAN DEFAULT TRUE,
+
+    INDEX idx_producto_categoria_estado (idCategoria, estado),
 
     CONSTRAINT fk_producto_categoria
         FOREIGN KEY (idCategoria)
@@ -65,9 +79,9 @@ CREATE TABLE Producto (
 CREATE TABLE Inventario (
     idInventario CHAR(36) PRIMARY KEY,
     nombre_insumo VARCHAR(100) NOT NULL,
-    cantidad INT NOT NULL,
-    unidad_medida VARCHAR(50),
-    stock_minimo INT DEFAULT 0
+    cantidad DECIMAL(10,2) NOT NULL,
+    unidad_medida VARCHAR(50) NOT NULL,
+    stock_minimo DECIMAL(10,2) NOT NULL DEFAULT 0
 );
 
 -- ===========================
@@ -79,8 +93,10 @@ CREATE TABLE MovimientoInventario (
     idInventario CHAR(36) NOT NULL,
     tipo_movimiento ENUM('ENTRADA','SALIDA') NOT NULL,
     cantidad INT NOT NULL,
-    fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
+    fecha DATE NOT NULL DEFAULT (CURRENT_DATE),
     observacion TEXT,
+
+    INDEX idx_movimiento_inventario_fecha (idInventario, fecha),
 
     CONSTRAINT fk_movimiento_inventario
         FOREIGN KEY (idInventario)
@@ -93,12 +109,30 @@ CREATE TABLE MovimientoInventario (
 -- PEDIDO
 -- ===========================
 
+CREATE TABLE IF NOT EXISTS idempotencia_pedido_publico (
+    clave CHAR(36) PRIMARY KEY,
+    huella CHAR(64) NOT NULL,
+    vence_en DATETIME(6) NOT NULL,
+    codigo CHAR(36) NULL,
+    estado VARCHAR(30) NULL,
+    total DECIMAL(12,2) NULL,
+    INDEX idx_idempotencia_vence (vence_en)
+) ENGINE=InnoDB;
+
 CREATE TABLE Pedido (
     idPedido CHAR(36) PRIMARY KEY,
     idCliente CHAR(36) NOT NULL,
-    idUsuario CHAR(36) NOT NULL,
-    fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
+    idUsuario CHAR(36) NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado VARCHAR(30) NOT NULL,
+    tipoEntrega VARCHAR(30),
+    metodoPago VARCHAR(50),
+    referencia VARCHAR(200),
+    numOrden INT,
+
+    INDEX idx_pedido_fecha_estado (fecha, estado),
+    INDEX idx_pedido_cliente (idCliente),
+    INDEX idx_pedido_usuario (idUsuario),
 
     CONSTRAINT fk_pedido_cliente
         FOREIGN KEY (idCliente)
@@ -114,6 +148,16 @@ CREATE TABLE Pedido (
 );
 
 -- ===========================
+-- CORRELATIVO DIARIO DE PEDIDOS
+-- Necesario para generar numOrden por día.
+-- ===========================
+
+CREATE TABLE correlativo_pedido_diario (
+    fecha DATE PRIMARY KEY,
+    ultimoNumero INT NOT NULL DEFAULT 0
+);
+
+-- ===========================
 -- DETALLE PEDIDO
 -- ===========================
 
@@ -122,6 +166,11 @@ CREATE TABLE DetallePedido (
     idPedido CHAR(36) NOT NULL,
     idProducto CHAR(36) NOT NULL,
     cantidad INT NOT NULL,
+    -- Copia del precio del producto al momento del pedido. Evita que cambios
+    -- posteriores de precio alteren pedidos ya registrados.
+    precioUnitario DECIMAL(10,2) NOT NULL,
+
+    INDEX idx_detallepedido_pedido (idPedido),
 
     CONSTRAINT fk_detallepedido_pedido
         FOREIGN KEY (idPedido)
@@ -143,10 +192,13 @@ CREATE TABLE DetallePedido (
 CREATE TABLE Venta (
     idVenta CHAR(36) PRIMARY KEY,
     idPedido CHAR(36) NOT NULL,
-    fechaVenta DATETIME DEFAULT CURRENT_TIMESTAMP,
+    fechaVenta DATE NOT NULL DEFAULT (CURRENT_DATE),
     total DECIMAL(10,2) NOT NULL,
     metodoPago VARCHAR(50) NOT NULL,
-    estadoPago VARCHAR(30),
+    estadoPago VARCHAR(30) NOT NULL DEFAULT 'PENDIENTE',
+
+    INDEX idx_venta_fecha_estado (fechaVenta, estadoPago),
+    INDEX idx_venta_pedido (idPedido),
 
     CONSTRAINT fk_venta_pedido
         FOREIGN KEY (idPedido)
@@ -157,15 +209,18 @@ CREATE TABLE Venta (
 
 -- ===========================
 -- DETALLE VENTA
+-- El nombre debe coincidir con @Table(name = "detalleVenta").
 -- ===========================
 
-CREATE TABLE DetalleVenta (
+CREATE TABLE detalleVenta (
     idDetalleVenta CHAR(36) PRIMARY KEY,
     idVenta CHAR(36) NOT NULL,
     idProducto CHAR(36) NOT NULL,
     cantidad INT NOT NULL,
     precio_unitario DECIMAL(10,2) NOT NULL,
     subtotal DECIMAL(10,2) NOT NULL,
+
+    INDEX idx_detalleventa_venta (idVenta),
 
     CONSTRAINT fk_detalleventa_venta
         FOREIGN KEY (idVenta)
@@ -201,6 +256,8 @@ CREATE TABLE Gasto (
     fecha DATE NOT NULL,
     descripcion TEXT,
 
+    INDEX idx_gasto_fecha (fecha),
+
     CONSTRAINT fk_gasto_categoria
         FOREIGN KEY (idCategoriaGasto)
         REFERENCES CategoriaGasto(idCategoriaGasto)
@@ -221,6 +278,8 @@ CREATE TABLE Caja (
     saldoFinal DECIMAL(10,2) DEFAULT 0,
     estado BOOLEAN DEFAULT TRUE,
 
+    INDEX idx_caja_fecha (fecha),
+
     CONSTRAINT fk_caja_usuario
         FOREIGN KEY (idUsuario)
         REFERENCES Usuario(idUsuario)
@@ -229,27 +288,7 @@ CREATE TABLE Caja (
 );
 
 -- ===========================
--- REPORTE
--- ===========================
-
-CREATE TABLE Reporte (
-    idReporte CHAR(36) PRIMARY KEY,
-    idUsuario CHAR(36) NOT NULL,
-    tipo VARCHAR(50) NOT NULL,
-    fechaInicio DATE NOT NULL,
-    fechaFin DATE NOT NULL,
-    fechaGeneracion DATETIME DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT fk_reporte_usuario
-        FOREIGN KEY (idUsuario)
-        REFERENCES Usuario(idUsuario)
-        ON UPDATE CASCADE
-        ON DELETE CASCADE
-);
-
--- ===========================
 -- COMPROBANTE DE PAGO
--- Ejecutar tambien en bases de datos existentes antes de desplegar el backend.
 -- ===========================
 
 CREATE TABLE comprobante_pago (
@@ -268,3 +307,36 @@ CREATE TABLE comprobante_pago (
         ON UPDATE CASCADE
         ON DELETE RESTRICT
 );
+
+-- ============================================================
+-- MIGRACION PARA BASES EXISTENTES
+-- Ejecutar solo si la base ya tenía el esquema anterior.
+-- ============================================================
+-- ALTER TABLE Pedido
+--     ADD COLUMN tipoEntrega VARCHAR(30) NULL,
+--     ADD COLUMN metodoPago VARCHAR(50) NULL,
+--     ADD COLUMN referencia VARCHAR(200) NULL,
+--     ADD COLUMN numOrden INT NULL;
+--
+-- ALTER TABLE DetallePedido
+--     ADD COLUMN precioUnitario DECIMAL(10,2) NOT NULL DEFAULT 0;
+--
+-- ALTER TABLE Usuario
+--     MODIFY COLUMN fecha_creacion DATE NULL;
+--
+-- ALTER TABLE Producto
+--     MODIFY COLUMN imagen LONGTEXT NULL;
+--
+-- CREATE TABLE IF NOT EXISTS correlativo_pedido_diario (
+--     fecha DATE PRIMARY KEY,
+--     ultimoNumero INT NOT NULL DEFAULT 0
+-- );
+--
+-- RENAME TABLE DetalleVenta TO detalleVenta;
+
+-- ============================================================
+-- DATOS INICIALES (opcional)
+-- Crea un administrador con la contraseña hasheada por la aplicación
+-- o inserta el usuario desde el endpoint protegido con un ADMIN existente.
+-- No se incluyen contraseñas en texto plano en este archivo.
+-- ============================================================

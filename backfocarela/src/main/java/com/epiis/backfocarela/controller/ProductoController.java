@@ -36,10 +36,15 @@ public class ProductoController {
         return ResponseEntity.ok(businessProducto.insert(request));
     }
 
-    // Listar todos
+    // Menú público: solo productos activos.
     @GetMapping(path = "listar")
     public ResponseEntity<List<ResponseProducto>> listar() {
+        return ResponseEntity.ok(businessProducto.getPublicAll());
+    }
 
+    // El panel administrativo debe usar esta ruta para incluir activos e inactivos.
+    @GetMapping(path = "admin/listar")
+    public ResponseEntity<List<ResponseProducto>> listarAdmin() {
         return ResponseEntity.ok(businessProducto.getAll());
     }
 
@@ -48,7 +53,7 @@ public class ProductoController {
     public ResponseEntity<ResponseProducto> buscarPorId(
             @PathVariable String idProducto) {
 
-        return ResponseEntity.ok(businessProducto.getById(idProducto));
+        return ResponseEntity.ok(businessProducto.getPublicById(idProducto));
     }
 
     // Buscar por nombre
@@ -56,7 +61,7 @@ public class ProductoController {
     public ResponseEntity<List<ResponseProducto>> buscar(
             @RequestParam String nombre) {
 
-        return ResponseEntity.ok(businessProducto.search(nombre));
+        return ResponseEntity.ok(businessProducto.searchPublic(nombre));
     }
 
     // Buscar por categoría
@@ -65,7 +70,7 @@ public class ProductoController {
             @PathVariable String idCategoria) {
 
         return ResponseEntity.ok(
-                businessProducto.getByCategoria(idCategoria));
+                businessProducto.getPublicByCategoria(idCategoria));
     }
 
     // Actualizar

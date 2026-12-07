@@ -1,17 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
-import Login from './pages/Login/Login';
-import Dashboard from './pages/Dashboard/Dashboard';
-import Pedidos from './pages/Pedidos/Pedidos';
-import Caja from './pages/Caja/Caja';
-import Inventario from './pages/Inventario/Inventario';
-import Gastos from './pages/Gastos/Gastos';
-import WebAdmin from './pages/WebAdmin/WebAdmin';
-import Reportes from './pages/Reportes/Reportes';
-import Usuarios from './pages/Usuarios/Usuarios';
-import Comprobantes from './pages/Comprobantes/Comprobantes';
-import MainLayout from './layout/MainLayout';
-import Home from './page/home/home';
+import MainLayout from './components/layout/MainLayout';
+import Home from './features/tienda/home';
 import { useAuth } from './context/AuthContext';
 import {
   ROUTES,
@@ -20,11 +11,23 @@ import {
   pathForPage,
   resolveRoute,
 } from './config/navigation';
-import { getHashPath, migrateLegacyAdminPath, navegar } from './utils/router';
+
+const Login = lazy(() => import('./features/auth/Login'));
+const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));
+const Pedidos = lazy(() => import('./features/pedidos/Pedidos'));
+const Cocina = lazy(() => import('./features/cocina/Cocina'));
+const Caja = lazy(() => import('./features/caja/Caja'));
+const Inventario = lazy(() => import('./features/inventario/Inventario'));
+const Gastos = lazy(() => import('./features/gastos/Gastos'));
+const WebAdmin = lazy(() => import('./features/webadmin/WebAdmin'));
+const Reportes = lazy(() => import('./features/reportes/Reportes'));
+const Usuarios = lazy(() => import('./features/usuarios/Usuarios'));
+const Comprobantes = lazy(() => import('./features/comprobantes/Comprobantes'));
 
 const PAGINAS = {
   Dashboard,
   Pedidos,
+  Cocina,
   Caja,
   Inventario,
   Gastos,
@@ -34,59 +37,74 @@ const PAGINAS = {
   Comprobantes,
 };
 
+function CargandoPanel() {
+  return <div role="status" aria-live="polite" className="p-6">Cargando panel…</div>;
+}
+
 function App() {
   const { autenticado, usuario, cerrarSesion } = useAuth();
-  const [ruta, setRuta] = useState(getHashPath);
+  const location = useLocation();
+  const navigate = useNavigate();
   const [sesionExpirada, setSesionExpirada] = useState(false);
 
   useEffect(() => {
-    const sincronizar = () => setRuta(getHashPath());
     const handleExpired = () => {
       setSesionExpirada(true);
       cerrarSesion();
     };
 
-    window.addEventListener('hashchange', sincronizar);
-    window.addEventListener('popstate', sincronizar);
     window.addEventListener('focarela:sesion-expirada', handleExpired);
-
-    // Compatibilidad con enlaces antiguos /admin/...
-    migrateLegacyAdminPath();
-    sincronizar();
-
     return () => {
-      window.removeEventListener('hashchange', sincronizar);
-      window.removeEventListener('popstate', sincronizar);
       window.removeEventListener('focarela:sesion-expirada', handleExpired);
     };
   }, [cerrarSesion]);
 
   const rol = normalizeRole(usuario?.rol);
-  const route = resolveRoute(ruta, rol);
+  const route = resolveRoute(location.pathname, rol);
   const paginasPermitidas = useMemo(() => getPagesForRole(rol), [rol]);
+
+  useEffect(() => {
+    // Migra enlaces guardados con el enrutador hash anterior.
+    if (window.location.hash.startsWith('#/admin')) {
+      navigate(window.location.hash.slice(1), { replace: true });
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    const rutaPersonal = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = rutaPersonal ? 'noindex, nofollow' : 'index, follow';
+  }, [location.pathname]);
 
   // Normaliza rutas inválidas o reservadas para el rol actual.
   useEffect(() => {
     if (!autenticado) return;
     if (route.type === 'login' || route.type === 'unknown' || route.type === 'forbidden') {
-      navegar(pathForPage(paginasPermitidas[0]?.name), { replace: true });
+      navigate(pathForPage(paginasPermitidas[0]?.name), { replace: true });
     }
-  }, [autenticado, route.type, paginasPermitidas]);
+  }, [autenticado, route.type, paginasPermitidas, navigate]);
 
   if (route.type === 'home') return <Home />;
 
   const cerrarSesionYVolver = () => {
     cerrarSesion();
     setSesionExpirada(false);
-    navegar(ROUTES.LOGIN, { replace: true });
+    navigate(ROUTES.LOGIN, { replace: true });
   };
 
   if (!autenticado) {
     return (
-      <Login
-        aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''}
-        onLogin={() => setSesionExpirada(false)}
-      />
+      <Suspense fallback={<CargandoPanel />}>
+        <Login
+          aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''}
+          onLogin={() => setSesionExpirada(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -115,12 +133,14 @@ function App() {
       onCerrarSesion={cerrarSesionYVolver}
       onCambiarPagina={nombre => {
         if (paginasPermitidas.some(pagina => pagina.name === nombre)) {
-          navegar(pathForPage(nombre));
+          navigate(pathForPage(nombre));
         }
       }}
       aviso={sesionExpirada ? 'Tu sesión expiró. Inicia sesión nuevamente.' : ''}
     >
-      <Contenido />
+      <Suspense fallback={<CargandoPanel />}>
+        <Contenido />
+      </Suspense>
     </MainLayout>
   );
 }

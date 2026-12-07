@@ -1,8 +1,8 @@
 {
   "short_name": "Focarela",
   "name": "Focarela Pizzería",
-  "description": "Catálogo y panel de gestión de Focarela Pizzería en Abancay.",
-  "lang": "es-PE",
+  "description": "Menú de Focarela Pizzería en Abancay. Pide delivery o recojo en tienda.",
+  "lang": "es",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#faf8f5",

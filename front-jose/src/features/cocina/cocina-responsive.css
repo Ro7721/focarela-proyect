@@ -1,0 +1,15 @@
+@media (min-width: 768px) and (max-width: 1024px) {
+  .cocina-panel > header {
+    gap: 20px;
+  }
+
+  .cocina-panel > section > article {
+    min-width: 0;
+    padding: 24px;
+  }
+
+  .cocina-panel > section > article button {
+    min-height: 56px;
+    font-size: 17px;
+  }
+}
