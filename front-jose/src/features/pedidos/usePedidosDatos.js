@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { listarProductos } from '../../services/api/producto/apiproducto';
 import { listarClientes } from '../../services/api/cliente/apicliente';
 import { listarPedidos } from '../../services/api/pedido/apipedido';
+import { listarVentas } from '../../services/api/venta/apiventa';
 import { ESTADOS, normalizar, mensajeError, validarLista } from './pedidoUtils';
+import { ordenarPedidosPorPrioridad } from './pedidoListas';
 
 export default function usePedidosDatos({ esCocina, puedeGestionar, vista, setVista, bloqueoAccion }) {
   const [productos, setProductos] = useState([]);
@@ -45,17 +47,28 @@ export default function usePedidosDatos({ esCocina, puedeGestionar, vista, setVi
     setCargandoActivos(true);
     setErrorActivos('');
     try {
-      const datos = validarLista(await listarPedidos());
-      const activos = datos.filter(pedido => Object.prototype.hasOwnProperty.call(ESTADOS, pedido.estado))
-        .sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
-      setPedidosActivos(activos);
+      const [datos, ventas] = await Promise.all([
+        listarPedidos().then(validarLista),
+        esCocina ? Promise.resolve([]) : listarVentas().then(validarLista),
+      ]);
+      const ventaPorPedido = new Map(ventas.map(venta => [String(venta.idPedido), venta]));
+      const activos = datos.filter(pedido => Object.prototype.hasOwnProperty.call(ESTADOS, pedido.estado)
+        && (!esCocina || ['Pendiente', 'En cocina'].includes(pedido.estado)))
+        .map(pedido => {
+          const venta = ventaPorPedido.get(String(pedido.idPedido));
+          return { ...pedido, ventaId: venta?.idVenta || null,
+            estadoPago: venta?.estadoPago || null,
+            comprobanteDisponible: venta?.comprobanteDisponible };
+        });
+      const priorizados = ordenarPedidosPorPrioridad(activos, esCocina);
+      setPedidosActivos(priorizados);
     } catch (error) {
       setErrorActivos(mensajeError(error));
     } finally {
       bloqueoCargaActivos.current = false;
       setCargandoActivos(false);
     }
-  }, []);
+  }, [esCocina]);
 
   useEffect(() => {
     if (!puedeGestionar) return;

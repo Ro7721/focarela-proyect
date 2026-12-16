@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -14,12 +15,16 @@ import com.epiis.backfocarela.repository.UsuarioRepo;
 import com.epiis.backfocarela.exception.ApiErrorResponse;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private static final String SSE_SECURITY_CONTEXT_ATTRIBUTE =
+            JwtAuthenticationFilter.class.getName() + ".SSE_SECURITY_CONTEXT";
+
     private final JwtService jwtService;
     private final UsuarioRepo usuarioRepo;
 
@@ -29,12 +34,39 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+        // Spring Security vuelve a autorizar el despacho ASYNC del stream. Solo
+        // ese endpoint necesita restaurar el contexto autenticado en la petición.
+        return false;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getDispatcherType() == DispatcherType.ASYNC && !isStreamRoute(request);
+    }
+
+    @Override
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
-        boolean streamRoute = "GET".equals(request.getMethod())
-                && "/api/staff/pedidos/stream".equals(request.getServletPath());
+        boolean streamRoute = isStreamRoute(request);
+
+        if (streamRoute && request.getDispatcherType() == DispatcherType.ASYNC) {
+            Object savedContext = request.getAttribute(SSE_SECURITY_CONTEXT_ATTRIBUTE);
+            if (savedContext instanceof SecurityContext context
+                    && context.getAuthentication() != null
+                    && context.getAuthentication().isAuthenticated()) {
+                SecurityContextHolder.setContext(context);
+                filterChain.doFilter(request, response);
+            } else if (!response.isCommitted()) {
+                ApiErrorResponse.write(response, HttpStatus.UNAUTHORIZED.value(),
+                        "Se requiere un token JWT válido.");
+            }
+            // Si ya se comprometió una respuesta SSE sin contexto, no se intenta
+            // escribir una segunda respuesta HTTP sobre ella.
+            return;
+        }
         String token;
         if (streamRoute) {
             token = request.getParameter("token");
@@ -66,7 +98,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             CustomUserDetails userDetails = new CustomUserDetails(usuario);
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
+            if (streamRoute) {
+                request.setAttribute(SSE_SECURITY_CONTEXT_ATTRIBUTE, context);
+            }
         } catch (JwtValidationException exception) {
             SecurityContextHolder.clearContext();
             if (streamRoute) {
@@ -78,5 +115,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isStreamRoute(HttpServletRequest request) {
+        return "GET".equals(request.getMethod())
+                && "/api/staff/pedidos/stream".equals(request.getServletPath());
     }
 }

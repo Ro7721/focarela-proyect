@@ -22,6 +22,10 @@ function esPedidoPublico(path, method) {
   return method === 'POST' && path === PUBLIC_ORDER_PATH;
 }
 
+function esSeguimientoPedidoPublico(path, method) {
+  return method === 'GET' && /^\/api\/publico\/pedidos\/[^/]+$/.test(path);
+}
+
 async function request(method, path, body, config = {}) {
   const query = config.params
     ? new URLSearchParams(
@@ -35,13 +39,14 @@ async function request(method, path, body, config = {}) {
   const headers = { Accept: 'application/json', ...config.headers };
   const token = leerSesion()?.token || null;
   const pedidoPublico = esPedidoPublico(path, method);
+  const seguimientoPublico = esSeguimientoPedidoPublico(path, method);
 
-  if (!token && path !== LOGIN_PATH && !pedidoPublico && !esLecturaPublica(path, method)) {
+  if (!token && path !== LOGIN_PATH && !pedidoPublico && !seguimientoPublico && !esLecturaPublica(path, method)) {
     const error = new Error('Inicia sesión para consultar los datos del sistema.');
     error.response = { status: 401, data: null };
     throw error;
   }
-  if (token && !pedidoPublico) headers.Authorization = `Bearer ${token}`;
+  if (token && !pedidoPublico && !seguimientoPublico) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   let response;
@@ -82,7 +87,7 @@ async function request(method, path, body, config = {}) {
       else message = `Error ${response.status}`;
     }
     const error = new Error(message);
-    error.response = { status: response.status, data };
+    error.response = { status: response.status, data, headers: response.headers };
     throw error;
   }
   return { data, status: response.status, headers: response.headers };

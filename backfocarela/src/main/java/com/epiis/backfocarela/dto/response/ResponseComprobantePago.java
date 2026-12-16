@@ -12,6 +12,7 @@ public class ResponseComprobantePago {
     private String numeroComprobante;
     private String tipoComprobante;
     private String idVenta;
+    private Integer numOrden;
     private String nombreCliente;
     private String tipoDocumento;
     private String numeroDocumento;

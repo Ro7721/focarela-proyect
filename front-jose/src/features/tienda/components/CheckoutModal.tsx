@@ -33,9 +33,12 @@ export default function CheckoutModal({
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
 
   const dialogoRef = useDialogA11y<HTMLFormElement>(abierto, () => {
-    if (!enviando) cerrar();
+    if (enviando) return;
+    if (confirmando) setConfirmando(false);
+    else cerrar();
   });
 
   const unidades = carrito.reduce((suma, item) => suma + item.cantidad, 0);
@@ -46,7 +49,7 @@ export default function CheckoutModal({
     setError("");
   };
 
-  const enviar = async (evento: React.FormEvent) => {
+  const revisar = (evento: React.FormEvent) => {
     evento.preventDefault();
     setError("");
 
@@ -58,6 +61,13 @@ export default function CheckoutModal({
       return;
     }
 
+    setConfirmando(true);
+  };
+
+  const enviar = async (evento: React.FormEvent) => {
+    evento.preventDefault();
+    if (!confirmando || enviando) return;
+    setError("");
     setEnviando(true);
     try {
       await confirmar({
@@ -68,6 +78,7 @@ export default function CheckoutModal({
       });
       setDatos(DATOS_INICIALES);
       setErrores({});
+      setConfirmando(false);
     } catch (err: any) {
       setError(getErrorMessage(err, "No se pudo registrar el pedido. Inténtalo nuevamente."));
     } finally {
@@ -78,12 +89,17 @@ export default function CheckoutModal({
   if (!abierto) return null;
 
   const esDelivery = datos.tipoEntrega === "DELIVERY";
+  const cerrarCheckout = () => {
+    if (enviando) return;
+    setConfirmando(false);
+    cerrar();
+  };
 
   return (
     <div
       className="checkout-overlay fixed inset-0 bg-black/50 flex justify-center items-start sm:items-center z-50 p-3 sm:p-6 overflow-y-auto"
       onMouseDown={evento => {
-        if (evento.target === evento.currentTarget && !enviando) cerrar();
+        if (evento.target === evento.currentTarget && !enviando) cerrarCheckout();
       }}
     >
       <form
@@ -93,14 +109,14 @@ export default function CheckoutModal({
         aria-labelledby="checkout-title"
         aria-busy={enviando}
         tabIndex={-1}
-        onSubmit={enviar}
+        onSubmit={confirmando ? enviar : revisar}
         noValidate
         className="checkout-dialog bg-white rounded-2xl w-full max-w-2xl p-5 sm:p-8 my-auto max-h-[94vh] overflow-y-auto"
       >
         <div className="flex justify-between items-start gap-4 mb-5">
           <div>
             <h2 id="checkout-title" className="text-2xl sm:text-3xl font-bold text-red-700">
-              Finalizar pedido
+              {confirmando ? "Confirma tu pedido" : "Finalizar pedido"}
             </h2>
             <p className="text-sm text-gray-500 mt-1">
               {unidades} {unidades === 1 ? "producto" : "productos"} · Total{" "}
@@ -110,7 +126,7 @@ export default function CheckoutModal({
 
           <Button
             type="button"
-            onClick={() => !enviando && cerrar()}
+            onClick={cerrarCheckout}
             disabled={enviando}
             className="text-3xl leading-none w-11 h-11 rounded-full hover:bg-gray-100"
             aria-label="Cerrar el formulario de pedido"
@@ -119,6 +135,7 @@ export default function CheckoutModal({
           </Button>
         </div>
 
+        {!confirmando ? <>
         <fieldset className="mb-5" disabled={enviando}>
           <legend className="font-bold text-lg mb-3">Datos de contacto</legend>
 
@@ -252,6 +269,38 @@ export default function CheckoutModal({
             <span>{formatCurrency(total)}</span>
           </div>
         </div>
+        </> : (
+          <section aria-label="Revisión final del pedido" className="mb-5">
+            <p className="mb-3 text-gray-700">Revisa los productos y los datos antes de registrar el pedido.</p>
+            <div className="rounded-xl border bg-gray-50 p-4">
+              <h3 className="font-bold mb-3">Productos</h3>
+              <ul className="space-y-3 text-sm text-gray-700">
+                {carrito.map(item => (
+                  <li key={item.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b pb-2 last:border-0">
+                    <span>{item.cantidad} × {item.nombre}</span>
+                    <span className="text-right">
+                      <span className="block">Unitario: {formatCurrency(item.precio)}</span>
+                      <strong>Subtotal: {formatCurrency(item.precio * item.cantidad)}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex justify-between border-t pt-3 font-bold">
+                <span>Total</span><span>{formatCurrency(total)}</span>
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border p-4">
+              <h3 className="font-bold mb-2">Entrega y contacto</h3>
+              <dl className="space-y-1 text-sm">
+                <div><dt className="inline font-semibold">Entrega: </dt><dd className="inline">{esDelivery ? "Delivery a domicilio" : "Recojo en tienda"}</dd></div>
+                <div><dt className="inline font-semibold">Nombre: </dt><dd className="inline">{datos.nombre.trim()}</dd></div>
+                <div><dt className="inline font-semibold">Teléfono: </dt><dd className="inline">{datos.telefono.trim()}</dd></div>
+                {esDelivery && <div><dt className="inline font-semibold">Dirección: </dt><dd className="inline">{datos.direccion.trim()}</dd></div>}
+              </dl>
+            </div>
+            <p className="mt-3 text-xs text-gray-500">El servidor volverá a validar los precios al registrar el pedido.</p>
+          </section>
+        )}
 
         {error && (
           <div className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-red-800" role="alert">
@@ -259,19 +308,19 @@ export default function CheckoutModal({
           </div>
         )}
 
-        <p className="text-xs text-gray-500 mb-4">
+        {!confirmando && <p className="text-xs text-gray-500 mb-4">
           El pedido quedará registrado para preparación. El pago se coordina al recogerlo o al
           recibirlo. Los precios finales se validan en el servidor.
-        </p>
+        </p>}
 
         <div className="flex flex-col-reverse sm:flex-row justify-end gap-3">
           <Button
             type="button"
-            onClick={cerrar}
+            onClick={confirmando ? () => setConfirmando(false) : cerrarCheckout}
             disabled={enviando}
             className="px-6 py-3 rounded-lg border font-semibold"
           >
-            Cancelar
+            {confirmando ? "Volver a editar" : "Cancelar"}
           </Button>
 
           <Button
@@ -279,7 +328,7 @@ export default function CheckoutModal({
             disabled={enviando}
             className="bg-red-700 text-white px-8 py-3 rounded-lg hover:bg-red-800 font-semibold disabled:bg-gray-400"
           >
-            {enviando ? "Registrando pedido…" : `Confirmar pedido · ${formatCurrency(total)}`}
+            {enviando ? "Registrando pedido…" : confirmando ? "Confirmar pedido" : `Revisar pedido · ${formatCurrency(total)}`}
           </Button>
         </div>
 

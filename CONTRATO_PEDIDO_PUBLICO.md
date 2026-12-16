@@ -79,6 +79,36 @@ Antes de arrancar el backend en una base existente, aplica una vez `backfocarela
 
 El endpoint público solo crea pedidos. Las rutas de consulta, detalle, cambio de estado y borrado bajo `/pedido/**` continúan protegidas por los roles operativos correspondientes.
 
+## Seguimiento público
+
+`GET /api/publico/pedidos/{codigo}` no requiere JWT. Usa el UUID aleatorio (`UUID.randomUUID`, versión 4) devuelto como `codigo` al crear el pedido. El UUID funciona como clave de consulta: compártelo solo con el cliente que realizó el pedido.
+
+```http
+GET /api/publico/pedidos/63a8c966-d607-4fbf-9e7d-6846a1655f8b
+```
+
+Respuesta `200`:
+
+```json
+{
+  "codigo": "63a8c966-d607-4fbf-9e7d-6846a1655f8b",
+  "numOrden": 20,
+  "estado": "En cocina",
+  "tipoEntrega": "Para llevar",
+  "fecha": "2026-12-11T13:20:00"
+}
+```
+
+La respuesta omite nombre, teléfono y dirección. Un UUID inválido o que no corresponde a un pedido devuelve `404` con el formato JSON de error estándar. El endpoint permite hasta 60 consultas por IP cada 10 minutos por defecto (`PEDIDO_SEGUIMIENTO_RATE_MAX`, `PEDIDO_SEGUIMIENTO_RATE_WINDOW_MS`); al excederlo devuelve `429`. El límite es local a cada instancia y usa la IP del socket, sin confiar en `X-Forwarded-For`.
+
+También está disponible la consulta sin UUID para el cliente:
+
+```http
+GET /api/publico/pedidos/seguimiento?numOrden=20&telefono=987654321
+```
+
+`numOrden` se busca dentro del día actual de Lima y `telefono` debe coincidir exactamente con el celular de 9 dígitos guardado en `Cliente.telefono`. La respuesta `200` contiene solo `numOrden`, `estado`, `tipoEntrega` y `fecha`; no incluye UUID, nombre, teléfono, dirección ni datos financieros. Una combinación sin coincidencia (incluyendo teléfono incorrecto) devuelve el mismo `404` genérico. Un número o teléfono con formato inválido devuelve `400` estándar. Este endpoint tiene un límite independiente de 30 consultas por IP cada 10 minutos (`PEDIDO_SEGUIMIENTO_NUMERO_RATE_MAX`, `PEDIDO_SEGUIMIENTO_NUMERO_RATE_WINDOW_MS`); al excederlo devuelve `429` estándar e incluye `Retry-After`. El contador es local al proceso y usa la IP del socket, sin confiar en `X-Forwarded-For`. La consulta existente por UUID permanece disponible y sin cambios.
+
 ## Relación con autenticación y SSE
 
 Este POST no necesita JWT. El personal obtiene su JWT con `POST /usuario/login`; el vencimiento predeterminado es 15 minutos (`FOCARELA_JWT_EXPIRATION_MS=900000`) y la respuesta incluye `expiresAt`. El stream del personal y sus eventos están documentados en `backfocarela/src/main/resources/static/openapi.yaml`; la tienda pública no debe conectarse al stream.

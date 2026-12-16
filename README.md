@@ -35,6 +35,10 @@ El stream SSE de pedidos del personal es `GET /api/staff/pedidos/stream?token=JW
 
 El catálogo público devuelve únicamente productos activos. El backend también admite pedidos anónimos mediante `POST /api/publico/pedidos`, con `Idempotency-Key`; el contrato está en `CONTRATO_PEDIDO_PUBLICO.md`. El checkout actual del frontend todavía usa el flujo del panel y muestra el requisito de iniciar sesión con un rol autorizado; aún falta conectarlo al endpoint público. El carrito se conserva en `sessionStorage` para que el personal pueda iniciar sesión y continuar.
 
+### Caja: estado pendiente de reconciliación
+
+Se detectó una discrepancia en la interpretación de `caja.estado`: el frontend toma `true` como caja cerrada y el cierre del backend guarda `false`. La apertura/cierre se conserva sin cambios en esta implementación. Revisar y unificar esa convención en un trabajo posterior; el total de ingresos sigue derivándose de las ventas pagadas.
+
 ## Scripts
 
 - Desde `front-jose`, `npm start`: servidor local de desarrollo.

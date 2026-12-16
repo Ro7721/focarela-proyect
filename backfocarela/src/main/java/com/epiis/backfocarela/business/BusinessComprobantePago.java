@@ -178,6 +178,9 @@ public class BusinessComprobantePago {
         response.setNumeroComprobante(comprobante.getNumeroComprobante());
         response.setTipoComprobante(comprobante.getTipoComprobante());
         response.setIdVenta(comprobante.getVenta().getIdVenta());
+        if (comprobante.getVenta().getPedido() != null) {
+            response.setNumOrden(comprobante.getVenta().getPedido().getNumOrden());
+        }
         response.setNombreCliente(comprobante.getNombreCliente());
         response.setTipoDocumento(comprobante.getTipoDocumento());
         response.setNumeroDocumento(comprobante.getNumeroDocumento());

@@ -16,6 +16,10 @@ export const ESTADOS = {
   Listo: {
     siguiente: 'Entregado',
     accion: 'Entregar pedido'
+  },
+  Entregado: {
+    siguiente: null,
+    accion: null
   }
 };
 

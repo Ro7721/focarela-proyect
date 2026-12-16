@@ -2,6 +2,7 @@ import React from "react";
 import Button from '../../../components/ui/Button';
 import { formatCurrency } from "../../../utils/format";
 import { useDialogA11y } from "../../../hooks/useDialogA11y";
+import { traducirTipoEntrega } from "../seguimientoPedido";
 
 interface Props {
   abierto: boolean;
@@ -11,11 +12,7 @@ interface Props {
 
 export default function OrderSuccess({ abierto, cerrar, pedido }: Props) {
   const dialogoRef = useDialogA11y(abierto, cerrar);
-  const tipoEntrega = pedido?.tipoEntrega === "RECOJO"
-    ? "Recojo en tienda"
-    : pedido?.tipoEntrega === "DELIVERY"
-      ? "Delivery a domicilio"
-      : pedido?.tipoEntrega;
+  const tipoEntrega = traducirTipoEntrega(pedido?.tipoEntrega);
 
   if (!abierto) return null;
 
@@ -50,6 +47,9 @@ export default function OrderSuccess({ abierto, cerrar, pedido }: Props) {
           <div className="bg-gray-50 rounded-xl p-5 mb-6 text-left">
             <p className="text-center text-3xl sm:text-4xl font-extrabold text-red-700">
               Pedido N° {pedido.numOrden}
+            </p>
+            <p className="mt-2 text-center text-sm font-semibold text-gray-700">
+              Guárdalo: con tu celular podrás seguirlo.
             </p>
             <p className="text-sm text-gray-600 mt-4">
               Estado: <span className="font-semibold text-gray-900">{pedido.estado}</span>

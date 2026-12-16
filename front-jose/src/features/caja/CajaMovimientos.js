@@ -23,7 +23,7 @@ export default function CajaMovimientos({
       <div className="caja-filtros">
         <div className="caja-field">
           <label htmlFor="caja-busqueda">Buscar movimiento</label>
-          <Input id="caja-busqueda" type="search" placeholder="PED-001, medio de pago..." value={busqueda} onChange={evento => setBusqueda(evento.target.value)} />
+          <Input id="caja-busqueda" type="search" placeholder="N° 7, PED-007, cliente o fecha..." value={busqueda} onChange={evento => setBusqueda(evento.target.value)} />
         </div>
         <div className="caja-field">
           <label htmlFor="caja-metodo">Medio de pago</label>

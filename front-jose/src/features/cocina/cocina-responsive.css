@@ -13,3 +13,180 @@
     font-size: 17px;
   }
 }
+
+.cocina-aviso {
+  margin: 0 0 1.5rem;
+  border: 2px solid #86efac;
+  border-radius: 1rem;
+  background: #dcfce7;
+  padding: 1.25rem 1.5rem;
+  color: #14532d;
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 8px 24px rgb(22 101 52 / 12%);
+}
+
+.cocina-avance {
+  display: flex;
+  min-height: 56px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+
+.cocina-avance:not(:disabled):hover {
+  filter: brightness(0.92);
+  transform: translateY(-1px);
+}
+
+.cocina-avance:focus-visible,
+.cocina-confirmacion button:focus-visible {
+  outline: 3px solid #111827;
+  outline-offset: 3px;
+}
+
+.cocina-avance:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.cocina-avance-pendiente {
+  background: #1d4ed8;
+}
+
+.cocina-avance-preparacion {
+  background: #ea580c;
+}
+
+.cocina-avance-listo {
+  background: #15803d;
+}
+
+.cocina-confirmacion {
+  width: min(100%, 720px);
+  max-height: min(90vh, 900px);
+  overflow-y: auto;
+  border: 4px solid transparent;
+  border-radius: 1.5rem;
+  background: #fff;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  text-align: center;
+  box-shadow: 0 28px 80px rgb(0 0 0 / 32%);
+}
+
+.cocina-confirmacion-iniciar {
+  border-color: #f97316;
+}
+
+.cocina-confirmacion-listo {
+  border-color: #16a34a;
+}
+
+.cocina-confirmacion-titulo {
+  margin: 0;
+  color: #111827;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.cocina-confirmacion-numero {
+  margin: 0.5rem 0;
+  color: #111827;
+  font-size: clamp(3.5rem, 10vw, 4rem);
+  font-weight: 950;
+  letter-spacing: -0.06em;
+  line-height: 1.1;
+}
+
+.cocina-confirmacion-pregunta {
+  margin: 0.75rem 0 1.5rem;
+  color: #4b5563;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.cocina-confirmacion-productos {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #f8fafc;
+  list-style: none;
+  text-align: left;
+}
+
+.cocina-confirmacion-productos li {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  color: #1f2937;
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  font-weight: 650;
+}
+
+.cocina-confirmacion-productos li strong {
+  flex: 0 0 auto;
+  font-size: 1.25em;
+  font-weight: 900;
+}
+
+.cocina-confirmacion-progreso {
+  color: #475569;
+  font-weight: 700;
+}
+
+.cocina-confirmacion-acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.cocina-confirmacion-acciones button {
+  min-height: 64px;
+  border-radius: 0.85rem;
+  padding: 0.75rem 1.25rem;
+  font-size: 1.2rem;
+  font-weight: 850;
+}
+
+.cocina-confirmacion-cancelar {
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  color: #1f2937;
+}
+
+.cocina-confirmacion-confirmar {
+  border: 2px solid transparent;
+  color: #fff;
+}
+
+.cocina-confirmacion-iniciar .cocina-confirmacion-confirmar {
+  background: #ea580c;
+}
+
+.cocina-confirmacion-listo .cocina-confirmacion-confirmar {
+  background: #15803d;
+}
+
+.cocina-confirmacion-acciones button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (max-width: 540px) {
+  .cocina-confirmacion-acciones {
+    grid-template-columns: 1fr;
+  }
+}

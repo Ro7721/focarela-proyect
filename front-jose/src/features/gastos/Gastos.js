@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useEffect,
   useState,
@@ -249,7 +250,7 @@ function Gastos() {
   const [datosCargados, setDatosCargados] = useState(false);
 
   const [errorCarga, setErrorCarga] = useState('');
-  const [mensaje, setMensaje] = useState(null);
+  const [mensaje, setMensaje] = useAvisoResultado();
   const [errorFormulario, setErrorFormulario] = useState('');
 
   // Categorías

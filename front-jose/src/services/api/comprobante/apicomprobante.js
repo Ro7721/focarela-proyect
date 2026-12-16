@@ -1,4 +1,5 @@
 import api from '../api';
+import { iniciarDescargaPdf } from '../../../utils/descargaPdf';
 
 const BASE_PATH = '/comprobante';
 
@@ -15,22 +16,17 @@ export async function obtenerComprobantePorId(idComprobante) {
 }
 
 // GET /comprobante/{idComprobante}/pdf (Vista previa o descarga)
-export async function abrirPdfComprobante(idComprobante, descargar = false) {
+export async function abrirPdfComprobante(idComprobante, descargar = false, nombre = 'Focarela-Comprobante.pdf') {
   const { data: blob } = await api.get(`${BASE_PATH}/${idComprobante}/pdf`, {
     params: descargar ? { descargar: true } : undefined,
     headers: { Accept: 'application/pdf' },
   });
 
-  const blobUrl = window.URL.createObjectURL(blob);
-
   if (descargar) {
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = `comprobante-${idComprobante}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    await iniciarDescargaPdf(blob, nombre);
   } else {
+    const blobUrl = window.URL.createObjectURL(blob);
     window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   }
 }

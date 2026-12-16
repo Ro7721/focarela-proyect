@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, { useRef, useState } from 'react';
 
 import './Caja.css';
@@ -26,7 +27,7 @@ function Caja() {
   usePedidosStream(puedeConsultarCaja);
 
   const [cerrando, setCerrando] = useState(false);
-  const [mensaje, setMensaje] = useState(null);
+  const [mensaje, setMensaje] = useAvisoResultado();
   const [busqueda, setBusqueda] = useState('');
   const [filtroMetodo, setFiltroMetodo] = useState('todos');
   const bloqueoCierre = useRef(false);

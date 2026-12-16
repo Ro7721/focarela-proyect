@@ -76,7 +76,8 @@ export default function useCajaDatos({ esAdmin, puedeConsultarCaja, usuarioId, c
     && totalGastosHoy !== null && !hayErrores && !cierreHoy && !cargando && !cerrando
     && (ventasHoy > 0 || totalGastosHoy > 0);
   const movimientosFiltrados = useMemo(() => movimientos.filter(movimiento => {
-    const coincideBusqueda = [movimiento.numeroPedido, movimiento.concepto, movimiento.metodo]
+    const coincideBusqueda = [movimiento.numeroPedido, movimiento.concepto, movimiento.metodo,
+      movimiento.cliente, movimiento.fecha, movimiento.fechaPedido, movimiento.hora]
       .some(valor => normalizar(valor).includes(normalizar(busqueda)));
     return coincideBusqueda && (filtroMetodo === 'todos' || movimiento.metodo === filtroMetodo);
   }), [movimientos, busqueda, filtroMetodo]);

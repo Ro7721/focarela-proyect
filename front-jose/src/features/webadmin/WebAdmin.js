@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useCallback,
   useEffect,
@@ -186,7 +187,7 @@ function WebAdmin() {
   const [errorFormulario, setErrorFormulario] = useState('');
   const [errorImagen, setErrorImagen] = useState('');
 
-  const [aviso, setAviso] = useState('');
+  const [aviso, setAviso] = useAvisoResultado();
 
   // Filtros y paginación
 

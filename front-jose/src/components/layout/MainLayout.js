@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import Sidebar from './Sidebar';
+import Topbar from './Topbar';
 import Button from '../ui/Button';
+import { PAGES } from '../../config/navigation';
 import './responsive-layout.css';
 
 function MainLayout({ pagina, onCambiarPagina, children, rol, usuario, onCerrarSesion, aviso }) {
@@ -45,11 +47,11 @@ function MainLayout({ pagina, onCambiarPagina, children, rol, usuario, onCerrarS
         activo={pagina}
         onCambiarPagina={cambiarPagina}
         rol={rol}
-        usuario={usuario}
-        onCerrarSesion={onCerrarSesion}
         abierto={sidebarAbierto}
       />
       <div className="app-content">
+        <Topbar titulo={PAGES[pagina]?.label || pagina} rol={rol} usuario={usuario}
+          onCerrarSesion={onCerrarSesion} />
         {aviso && <div role="status" className="app-notice">{aviso}</div>}
         {children}
       </div>

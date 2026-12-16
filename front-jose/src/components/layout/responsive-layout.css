@@ -2,15 +2,25 @@
   display: flex;
   width: 100%;
   max-width: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .app-content {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0%;
   width: 0;
+  height: 100vh;
+  height: 100dvh;
   min-width: 0;
   max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .app-menu-toggle,
@@ -21,11 +31,15 @@
 @media (max-width: 1023px) {
   .app-shell {
     display: block;
+    height: 100vh;
+    height: 100dvh;
   }
 
   .app-content {
     width: 100%;
-    padding-top: 58px;
+    height: 100vh;
+    height: 100dvh;
+    padding-top: 0;
   }
 
   .sidebar {
@@ -59,8 +73,6 @@
   }
 
   .sidebar-logo-text,
-  .sidebar-account-name,
-  .sidebar-account-role,
   .sidebar-footer {
     display: initial !important;
   }
@@ -73,16 +85,6 @@
 
   .sidebar-item .sidebar-icon {
     font-size: 16px;
-  }
-
-  .sidebar-account {
-    display: flex !important;
-  }
-
-  .sidebar-logout {
-    justify-content: flex-start !important;
-    font-size: 14px !important;
-    padding: 10px 12px !important;
   }
 
   .app-menu-toggle {
@@ -120,6 +122,8 @@
     border: 0;
     background: rgba(20, 17, 15, .48);
   }
+
+  .topbar-global { padding-left: 76px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

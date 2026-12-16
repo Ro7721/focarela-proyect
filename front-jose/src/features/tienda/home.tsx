@@ -8,6 +8,8 @@ import Footer from "./components/Footer";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
 import OrderSuccess from "./components/OrderSuccessModal";
+import OrderTrackingModal from "./components/OrderTrackingModal";
+import { guardarSeguimientoReciente } from "./seguimientoPedido";
 import { listarProductos } from "../../services/api/producto/apiproducto";
 import { listarCategorias } from "../../services/api/categoriap/apicategoriap";
 import { crearPedidoPublico } from "../../services/api/pedido/apipedido";
@@ -15,7 +17,6 @@ import { getErrorMessage } from "../../utils/errors";
 import "./tienda-responsive.css";
 
 const CARRITO_KEY = "focarela_carrito";
-
 export interface Producto {
   id: string | number;
   nombre: string;
@@ -75,6 +76,7 @@ export default function Home() {
   const [checkoutAbierto, setCheckoutAbierto] = useState(false);
   const [pedidoConfirmado, setPedidoConfirmado] = useState(false);
   const [ultimoPedido, setUltimoPedido] = useState<any>(null);
+  const [seguimientoAbierto, setSeguimientoAbierto] = useState(false);
   const claveEnvio = useRef<{ contenido: string; clave: string } | null>(null);
 
   const datosRestaurant = useMemo(() => ({
@@ -298,8 +300,15 @@ export default function Home() {
     }
 
     const totalServidor = Number(pedido.total);
+    try {
+      guardarSeguimientoReciente({ numOrden: Number(pedido.numOrden), telefono: datos.telefono.trim() });
+    } catch {
+      // El seguimiento manual sigue disponible si el navegador bloquea el almacenamiento.
+    }
+    const confirmacion = { ...pedido };
+    delete confirmacion.codigo;
     setUltimoPedido({
-      ...pedido,
+      ...confirmacion,
       total: Number.isFinite(totalServidor) ? totalServidor : 0,
       tipoEntrega: datos.tipoEntrega,
     });
@@ -322,6 +331,7 @@ export default function Home() {
       <Hero
         cantidad={unidades}
         abrirCarrito={() => setCarritoAbierto(true)}
+        abrirSeguimiento={() => setSeguimientoAbierto(true)}
         irAlMenu={irAlMenu}
       />
 
@@ -344,6 +354,21 @@ export default function Home() {
       </main>
 
       <Footer />
+
+      {unidades > 0 && (
+        <button
+          type="button"
+          className="store-floating-cart"
+          onClick={() => setCarritoAbierto(true)}
+          aria-label={`Abrir carrito, ${unidades} ${unidades === 1 ? "producto" : "productos"}`}
+          title="Abrir carrito"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+            <path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.2 6l.7 3h10.8l1.4-5H5.7L5.3 2H2v2h1.7l2.1 10.1A2.5 2.5 0 0 0 8.2 16H19v-2H8.2a.5.5 0 0 1-.5-.4L7.5 11h11.7l2-7H6.1L6 3.5 6.2 6Z" />
+          </svg>
+          <span>{unidades}</span>
+        </button>
+      )}
 
       <CartDrawer
         abierto={carritoAbierto}
@@ -371,6 +396,11 @@ export default function Home() {
         abierto={pedidoConfirmado}
         pedido={ultimoPedido}
         cerrar={() => setPedidoConfirmado(false)}
+      />
+
+      <OrderTrackingModal
+        abierto={seguimientoAbierto}
+        cerrar={() => setSeguimientoAbierto(false)}
       />
     </div>
   );

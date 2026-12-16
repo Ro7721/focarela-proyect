@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useCallback,
   useEffect,
@@ -6,7 +7,11 @@ import React, {
 } from "react";
 
 import api from "../../services/api/api";
+import { iniciarDescargaPdf, nombreComprobante } from "../../utils/descargaPdf";
 import { listarVentas } from "../../services/api/venta/apiventa";
+import { listarPedidos } from "../../services/api/pedido/apipedido";
+import { listarClientes } from "../../services/api/cliente/apicliente";
+import { validarLista } from "../../utils/respuestas";
 import "./Comprobante.css";
 import UiButton from "../../components/ui/Button";
 import UiInput from "../../components/ui/Input";
@@ -46,6 +51,16 @@ const normalizar = (valor) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+const listaOpcional = resultado => {
+  if (resultado.status !== "fulfilled") return [];
+  try {
+    const lista = validarLista(resultado.value);
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+};
+
 // ICONOS SIN LIBRERIAS
 function Icono({ nombre, size = 18 }) {
   const iconos = {
@@ -61,6 +76,15 @@ function Icono({ nombre, size = 18 }) {
         <path d="M12 3v12" />
         <path d="m7 10 5 5 5-5" />
         <path d="M4 16v5h16v-5" />
+      </>
+    ),
+
+    imprimir: (
+      <>
+        <path d="M6 9V3h12v6" />
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+        <path d="M6 14h12v7H6z" />
+        <path d="M18 12h.01" />
       </>
     ),
 
@@ -166,16 +190,40 @@ async function obtenerMensajeError(error) {
 
 // COMPONENTE PRINCIPAL
 function Comprobantes() {
+  const POR_PAGINA = 10;
   const [ventas, setVentas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [pagina, setPagina] = useState(1);
   const [operacion, setOperacion] = useState(null);
+  const [comprobanteActivo, setComprobanteActivo] = useState(null);
   const [errorCarga, setErrorCarga] = useState(false);
-  const [mensaje, setMensaje] = useState(null);
+  const [mensaje, setMensaje] = useAvisoResultado();
 
   const bloqueoCarga = useRef(false);
   const bloqueoOperacion = useRef(false);
+  const cerrarModalRef = useRef(null);
+
+  useEffect(() => {
+    if (!comprobanteActivo) return undefined;
+
+    const focoAnterior = document.activeElement;
+    const overflowAnterior = document.body.style.overflow;
+    const manejarEscape = (evento) => {
+      if (evento.key === "Escape") setComprobanteActivo(null);
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", manejarEscape);
+    cerrarModalRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+      window.removeEventListener("keydown", manejarEscape);
+      if (focoAnterior?.isConnected) focoAnterior.focus();
+    };
+  }, [comprobanteActivo]);
 
   // CARGAR VENTAS Y COMPROBANTES
   const cargar = useCallback(async () => {
@@ -193,21 +241,36 @@ function Comprobantes() {
     setErrorCarga(false);
 
     try {
-      const resultado = await listarVentas();
+      const [resultado, resultadoPedidos, resultadoClientes] = await Promise.allSettled([
+        listarVentas(), listarPedidos(), listarClientes(),
+      ]);
 
-      if (!Array.isArray(resultado)) {
+      if (resultado.status === "rejected") throw resultado.reason;
+      const listaVentas = validarLista(resultado.value);
+      if (!Array.isArray(listaVentas)) {
         throw new Error(
           "El servidor devolvió un listado de ventas inválido."
         );
       }
+      const pedidos = listaOpcional(resultadoPedidos);
+      const clientes = listaOpcional(resultadoClientes);
+      const clientesPorId = new Map(clientes.map(cliente => [String(cliente.idCliente), cliente]));
+      const pedidosPorId = new Map(pedidos.map(pedido => [String(pedido.idPedido), pedido]));
 
       const ventasConComprobante = await Promise.all(
-        resultado.map(async (venta) => {
+        listaVentas.map(async (venta) => {
+          const pedido = pedidosPorId.get(String(venta.idPedido));
+          const cliente = clientesPorId.get(String(pedido?.idCliente));
+          const datosBusqueda = {
+            clienteNombre: cliente?.nombre || pedido?.clienteNombre || pedido?.cliente?.nombre || "",
+            fechaPedido: pedido?.fecha || "",
+          };
           if (
             normalizar(venta.estadoPago) !== "pagado"
           ) {
             return {
               ...venta,
+              ...datosBusqueda,
               comprobante: null,
               estadoDocumento: "pendiente",
             };
@@ -222,6 +285,7 @@ function Comprobantes() {
 
             return {
               ...venta,
+              ...datosBusqueda,
               comprobante: data?.idComprobante
                 ? data
                 : null,
@@ -233,6 +297,7 @@ function Comprobantes() {
           } catch (error) {
             return {
               ...venta,
+              ...datosBusqueda,
               comprobante: null,
 
               estadoDocumento:
@@ -274,17 +339,18 @@ function Comprobantes() {
       bloqueoCarga.current = false;
       setCargando(false);
     }
-  }, []);
+  }, [setMensaje]);
 
   // CARGA INICIAL
   useEffect(() => {
     cargar();
   }, [cargar]);
 
-  // ABRIR O DESCARGAR COMPROBANTE
+  // MOSTRAR EL CARD O DESCARGAR EL COMPROBANTE
   async function abrirComprobante(
     venta,
-    descargar = false
+    descargar = false,
+    comprobanteInicial = null
   ) {
     if (
       bloqueoOperacion.current ||
@@ -302,33 +368,9 @@ function Comprobantes() {
       tipo: descargar ? "descargar" : "ver",
     });
 
-    let ventana = null;
-    let url = null;
 
     try {
-      // ABRIR VENTANA ANTES DE LA PETICION
-      if (!descargar) {
-        ventana = window.open(
-          "about:blank",
-          "_blank"
-        );
-
-        if (!ventana) {
-          throw new Error(
-            "El navegador bloqueó la ventana. Permite las ventanas emergentes o utiliza Descargar."
-          );
-        }
-
-        ventana.opener = null;
-
-        ventana.document.title =
-          "Cargando comprobante";
-
-        ventana.document.body.textContent =
-          "Cargando comprobante PDF...";
-      }
-
-      let comprobante = venta.comprobante;
+      let comprobante = comprobanteInicial || venta.comprobante;
 
       // CONSULTAR COMPROBANTE SI NO ESTA DISPONIBLE
       if (!comprobante?.idComprobante) {
@@ -347,96 +389,34 @@ function Comprobantes() {
         );
       }
 
-      // OBTENER PDF DEL BACKEND
-      const resultado = await api.get(
-        `/comprobante/${encodeURIComponent(
-          comprobante.idComprobante
-        )}/pdf`,
-        {
-          responseType: "blob",
-
-          headers: {
-            Accept: "application/pdf",
-          },
-
-          params: descargar
-            ? { descargar: true }
-            : {},
-        }
-      );
-
-      const archivo = resultado.data;
-
-      // VALIDAR ARCHIVO
-      if (
-        !(archivo instanceof Blob) ||
-        archivo.size === 0
-      ) {
-        throw new Error(
-          "El servidor devolvió un documento vacío o inválido."
-        );
-      }
-
-      const encabezado = await archivo
-        .slice(0, 5)
-        .text();
-
-      if (encabezado !== "%PDF-") {
-        throw new Error(
-          "El archivo recibido no es un PDF válido."
-        );
-      }
-
-      const pdf = new Blob([archivo], {
-        type: "application/pdf",
-      });
-
-      url = URL.createObjectURL(pdf);
-
-      // DESCARGAR PDF
       if (descargar) {
-        const link = document.createElement("a");
+        const resultado = await api.get(
+          `/comprobante/${encodeURIComponent(
+            comprobante.idComprobante
+          )}/pdf`,
+          {
+            responseType: "blob",
+            headers: { Accept: "application/pdf" },
+            params: { descargar: true },
+          }
+        );
+        const archivo = resultado.data;
 
-        const nombreArchivo = [
-          venta.numOrden != null
-            ? formatoOrden(venta.numOrden)
-            : null,
-
-          comprobante.numeroComprobante ||
-            comprobante.idComprobante,
-        ]
-          .filter(Boolean)
-          .join("_")
-          .replace(/[\\/:*?"<>|]/g, "-");
-
-        link.href = url;
-        link.download = `${nombreArchivo}.pdf`;
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        setMensaje({
-          tipo: "exito",
-          texto: `La descarga del comprobante de ${formatoOrden(
-            venta.numOrden
-          )} ha comenzado.`,
-        });
-      } else {
-        // VISUALIZAR PDF
-        if (ventana.closed) {
-          throw new Error(
-            "La ventana del comprobante fue cerrada. Inténtalo nuevamente."
-          );
+        if (!(archivo instanceof Blob) || archivo.size === 0) {
+          throw new Error("El servidor devolvió un documento vacío o inválido.");
         }
 
-        ventana.location.href = url;
+        const encabezado = await archivo.slice(0, 5).text();
+        if (encabezado !== "%PDF-") {
+          throw new Error("El archivo recibido no es un comprobante válido.");
+        }
 
-        setMensaje({
-          tipo: "exito",
-          texto:
-            "Comprobante enviado a una nueva pestaña.",
-        });
+        await iniciarDescargaPdf(archivo, nombreComprobante(
+          comprobante.tipoComprobante, venta.numOrden, comprobante.numeroComprobante
+        ));
+        setMensaje({ tipo: "exito", texto: "Comprobante listo. Se inició la descarga correctamente." });
+      } else {
+        setComprobanteActivo({ venta, comprobante });
       }
 
       // ACTUALIZAR INFORMACION
@@ -452,36 +432,10 @@ function Comprobantes() {
         )
       );
 
-      // LIBERAR URL TEMPORAL
-      const urlTemporal = url;
-
-      if (descargar) {
-        window.setTimeout(
-          () => URL.revokeObjectURL(urlTemporal),
-          60000
-        );
-      } else {
-        const intervalo = window.setInterval(() => {
-          if (ventana.closed) {
-            URL.revokeObjectURL(urlTemporal);
-            window.clearInterval(intervalo);
-          }
-        }, 1000);
-      }
-
-      url = null;
     } catch (error) {
-      if (ventana && !ventana.closed) {
-        ventana.close();
-      }
-
-      if (url) {
-        URL.revokeObjectURL(url);
-      }
-
       setMensaje({
         tipo: "error",
-        texto: await obtenerMensajeError(error),
+        texto: descargar ? "No se pudo descargar el comprobante. Inténtalo nuevamente." : await obtenerMensajeError(error),
       });
     } finally {
       bloqueoOperacion.current = false;
@@ -498,8 +452,11 @@ function Comprobantes() {
       venta.numOrden,
       venta.comprobante?.numeroComprobante,
       venta.comprobante?.tipoComprobante,
-      venta.idVenta,
+      venta.comprobante?.nombreCliente,
+      venta.comprobante?.razonSocialCliente,
+      venta.clienteNombre,
       venta.fechaVenta,
+      venta.pedido?.fecha,
       formatoFecha(venta.fechaVenta),
       venta.metodoPago,
       venta.estadoPago,
@@ -514,10 +471,22 @@ function Comprobantes() {
     return coincideBusqueda && coincideEstado;
   });
 
+  const totalPaginas = Math.max(1, Math.ceil(ventasFiltradas.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const ventasPagina = ventasFiltradas.slice(
+    (paginaActual - 1) * POR_PAGINA,
+    paginaActual * POR_PAGINA
+  );
+  const primerRegistro = ventasFiltradas.length === 0
+    ? 0
+    : (paginaActual - 1) * POR_PAGINA + 1;
+  const ultimoRegistro = Math.min(paginaActual * POR_PAGINA, ventasFiltradas.length);
+
   // LIMPIAR FILTROS
   function limpiarFiltros() {
     setBusqueda("");
     setFiltroEstado("todos");
+    setPagina(1);
   }
 
   // ESTADISTICAS
@@ -567,12 +536,6 @@ function Comprobantes() {
       {/* ENCABEZADO */}
       <header className="comp-heading">
         <div>
-          <p className="comp-eyebrow">
-            GESTIÓN DE VENTAS
-          </p>
-
-          <h1>Comprobantes</h1>
-
           <p className="comp-description">
             Consulta y descarga los comprobantes
             de tus pedidos.
@@ -734,12 +697,13 @@ function Comprobantes() {
 
             <UiInput
               type="search"
-              placeholder="Buscar PED-001, comprobante, fecha..."
+              placeholder="N° 7, PED-007, cliente, comprobante o fecha..."
               aria-label="Buscar pedido o comprobante"
               value={busqueda}
-              onChange={(evento) =>
+              onChange={(evento) => {
                 setBusqueda(evento.target.value)
-              }
+                setPagina(1);
+              }}
             />
           </div>
 
@@ -747,11 +711,12 @@ function Comprobantes() {
             className="comp-select"
             aria-label="Filtrar por estado de pago"
             value={filtroEstado}
-            onChange={(evento) =>
+            onChange={(evento) => {
               setFiltroEstado(
                 evento.target.value
-              )
-            }
+              );
+              setPagina(1);
+            }}
           >
             <option value="todos">
               Todos los estados
@@ -902,7 +867,7 @@ function Comprobantes() {
                   </td>
                 </tr>
               ) : (
-                ventasFiltradas.map((venta) => {
+                ventasPagina.map((venta) => {
                   const pagado =
                     normalizar(
                       venta.estadoPago
@@ -1038,8 +1003,8 @@ function Comprobantes() {
                                   venta
                                 )
                               }
-                              title="Abrir PDF en una nueva pestaña"
-                              aria-label={`Ver PDF de ${
+                              title="Ver comprobante"
+                              aria-label={`Ver comprobante ${
                                 numeroComprobante ||
                                 numeroPedido
                               }`}
@@ -1058,42 +1023,7 @@ function Comprobantes() {
                               operacion.tipo ===
                                 "ver"
                                 ? "Abriendo..."
-                                : "Ver PDF"}
-                            </UiButton>
-
-                            <UiButton
-                              type="button"
-                              className="comp-btn comp-btn-download"
-                              disabled={
-                                Boolean(operacion)
-                              }
-                              onClick={() =>
-                                abrirComprobante(
-                                  venta,
-                                  true
-                                )
-                              }
-                              title="Descargar comprobante PDF"
-                              aria-label={`Descargar PDF de ${
-                                numeroComprobante ||
-                                numeroPedido
-                              }`}
-                            >
-                              {procesando &&
-                              operacion.tipo ===
-                                "descargar" ? (
-                                <span className="comp-spin">
-                                  <Icono nombre="actualizar" />
-                                </span>
-                              ) : (
-                                <Icono nombre="descargar" />
-                              )}
-
-                              {procesando &&
-                              operacion.tipo ===
-                                "descargar"
-                                ? "Descargando..."
-                                : "Descargar"}
+                                : "Ver"}
                             </UiButton>
                           </div>
                         ) : (
@@ -1114,6 +1044,35 @@ function Comprobantes() {
           </DataTable>
         </div>
 
+        {!cargando && !errorCarga && ventasFiltradas.length > 0 && (
+          <nav className="comp-pagination" aria-label="Paginación de comprobantes">
+            <span aria-live="polite">
+              Mostrando {primerRegistro}-{ultimoRegistro} de {ventasFiltradas.length}
+            </span>
+            <div className="comp-pagination-controls">
+              <UiButton
+                type="button"
+                className="comp-btn comp-btn-neutral"
+                disabled={paginaActual <= 1}
+                onClick={() => setPagina((actual) => Math.max(1, actual - 1))}
+                aria-label="Página anterior"
+              >
+                Anterior
+              </UiButton>
+              <span aria-current="page">Página {paginaActual} de {totalPaginas}</span>
+              <UiButton
+                type="button"
+                className="comp-btn comp-btn-neutral"
+                disabled={paginaActual >= totalPaginas}
+                onClick={() => setPagina((actual) => Math.min(totalPaginas, actual + 1))}
+                aria-label="Página siguiente"
+              >
+                Siguiente
+              </UiButton>
+            </div>
+          </nav>
+        )}
+
         {/* INFORMACION ADICIONAL */}
         <footer className="comp-footer">
           <Icono
@@ -1129,6 +1088,104 @@ function Comprobantes() {
           </span>
         </footer>
       </section>
+
+      {comprobanteActivo && (
+        <div
+          className="comp-receipt-backdrop"
+          onClick={() => setComprobanteActivo(null)}
+        >
+          <section
+            className="comp-receipt-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="comp-receipt-title"
+            onClick={(evento) => evento.stopPropagation()}
+          >
+            <header className="comp-receipt-dialog-header">
+              <h2 id="comp-receipt-title">Comprobante de venta</h2>
+              <button
+                ref={cerrarModalRef}
+                type="button"
+                className="comp-receipt-close"
+                onClick={() => setComprobanteActivo(null)}
+                aria-label="Cerrar comprobante"
+              >
+                <Icono nombre="cerrar" size={19} />
+              </button>
+            </header>
+
+            <article className="comp-receipt-card">
+              <div className="comp-receipt-brand">FOCARELA PIZZERÍA</div>
+              <h3>{formatoOrden(comprobanteActivo.venta.numOrden)}</h3>
+              <strong className="comp-receipt-type">
+                {comprobanteActivo.comprobante.tipoComprobante || "BOLETA"}
+              </strong>
+              <span className="comp-receipt-number">
+                {comprobanteActivo.comprobante.numeroComprobante || "Número no disponible"}
+              </span>
+
+              <div className="comp-receipt-details">
+                <div>
+                  <span>Fecha de emisión</span>
+                  <strong>{formatoFecha(comprobanteActivo.comprobante.fechaEmision || comprobanteActivo.venta.fechaVenta)}</strong>
+                </div>
+                {comprobanteActivo.comprobante.nombreCliente && (
+                  <div>
+                    <span>Cliente</span>
+                    <strong>{comprobanteActivo.comprobante.nombreCliente}</strong>
+                  </div>
+                )}
+                {comprobanteActivo.venta.metodoPago && (
+                  <div>
+                    <span>Método de pago</span>
+                    <strong>{comprobanteActivo.venta.metodoPago}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="comp-receipt-total">
+                <span>Total pagado</span>
+                <strong>{soles(comprobanteActivo.comprobante.total ?? comprobanteActivo.venta.total)}</strong>
+              </div>
+            </article>
+
+            <footer className="comp-receipt-actions">
+              <UiButton
+                type="button"
+                className="comp-btn comp-btn-neutral"
+                onClick={() => setComprobanteActivo(null)}
+              >
+                Cerrar
+              </UiButton>
+              <UiButton
+                type="button"
+                className="comp-btn comp-btn-download"
+                disabled={Boolean(operacion)}
+                onClick={() => abrirComprobante(
+                  comprobanteActivo.venta,
+                  true,
+                  comprobanteActivo.comprobante
+                )}
+              >
+                {operacion?.tipo === "descargar" ? (
+                  <span className="comp-spin"><Icono nombre="actualizar" /></span>
+                ) : (
+                  <Icono nombre="descargar" />
+                )}
+                {operacion?.tipo === "descargar" ? "Preparando PDF..." : "Descargar PDF"}
+              </UiButton>
+              <UiButton
+                type="button"
+                className="comp-btn comp-btn-primary comp-btn-print"
+                onClick={() => window.print()}
+              >
+                <Icono nombre="imprimir" />
+                Imprimir
+              </UiButton>
+            </footer>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

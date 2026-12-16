@@ -18,8 +18,6 @@ export default function CajaEstadoSistema({
     <>
       <header className="caja-header">
         <div>
-          <span className="caja-eyebrow">GESTIÓN FINANCIERA</span>
-          <h1>Control de caja</h1>
           <p>Consulta los ingresos, egresos y cierres diarios de FOCARELA.</p>
           <span className="caja-fecha">{fecha}</span>
         </div>

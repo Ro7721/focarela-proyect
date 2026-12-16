@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useCallback,
   useEffect,
@@ -171,7 +172,7 @@ function Usuarios() {
   const [errorFormulario, setErrorFormulario] =
     useState('');
 
-  const [aviso, setAviso] = useState('');
+  const [aviso, setAviso] = useAvisoResultado();
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroRol, setFiltroRol] = useState('todos');

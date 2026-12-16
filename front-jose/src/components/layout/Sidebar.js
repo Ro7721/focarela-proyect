@@ -13,10 +13,9 @@ import {
   faChartLine,
   faUser,
   faReceipt,
-  faSignOutAlt,
 } from '@fortawesome/free-solid-svg-icons';
 
-import { getPagesForRole, getRoleName } from '../../config/navigation';
+import { getPagesForRole } from '../../config/navigation';
 
 const ICONS = {
   home: faHome,
@@ -27,11 +26,12 @@ const ICONS = {
   receipt: faReceipt,
 };
 
-function Sidebar({ activo, onCambiarPagina, rol = 'ADMIN', usuario, onCerrarSesion, abierto = false }) {
+function Sidebar({ activo, onCambiarPagina, rol = 'ADMIN', abierto = false }) {
   const paginas = getPagesForRole(rol);
 
   return (
-    <div id="navegacion-personal" className={`sidebar ${abierto ? 'sidebar-abierto' : ''}`}>
+    <aside id="navegacion-personal" aria-label="Menú del personal"
+      className={`sidebar ${abierto ? 'sidebar-abierto' : ''}`}>
       <div className="sidebar-logo">
         <img src={logoFocarela} alt="Focarela" className="sidebar-logo-img" />
         <span className="sidebar-logo-text">FOCARELA</span>
@@ -56,21 +56,11 @@ function Sidebar({ activo, onCambiarPagina, rol = 'ADMIN', usuario, onCerrarSesi
         ))}
       </nav>
 
-      <div className="sidebar-account">
-        <span className="sidebar-account-name">
-          {usuario?.nombreCompleto || usuario?.nombre || 'Usuario'}
-        </span>
-        <span className="sidebar-account-role">{getRoleName(rol)}</span>
-      </div>
-
-      <Button type="button" className="sidebar-logout" onClick={onCerrarSesion}>
-        <FontAwesomeIcon icon={faSignOutAlt} /> Cerrar sesión
-      </Button>
       <Link className="sidebar-store-link" to="/">
         Ver tienda
       </Link>
       <div className="sidebar-footer">Focarela · Abancay, Perú</div>
-    </div>
+    </aside>
   );
 }
 

@@ -9,6 +9,37 @@
   scrollbar-width: thin;
 }
 
+.store-floating-cart {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 58px;
+  min-height: 58px;
+  padding: 0 16px;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #b91c1c;
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.store-floating-cart:focus-visible {
+  outline: 3px solid #111827;
+  outline-offset: 3px;
+}
+
+.store-floating-cart span {
+  min-width: 24px;
+  text-align: center;
+}
+
 @media (max-width: 767px) {
   .storefront input,
   .storefront select,
@@ -69,6 +100,25 @@
     justify-content: center;
     margin: 0;
     padding: 24px 16px;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .store-tracking-overlay {
+    align-items: stretch;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .storefront .store-tracking-dialog {
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 20px 16px;
     border-radius: 0;
     overflow-y: auto;
     overscroll-behavior: contain;

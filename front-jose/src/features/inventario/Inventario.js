@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useCallback,
   useEffect,
@@ -129,7 +130,7 @@ function Inventario() {
 
   const [errorCarga, setErrorCarga] = useState('');
   const [errorFormulario, setErrorFormulario] = useState('');
-  const [aviso, setAviso] = useState('');
+  const [aviso, setAviso] = useAvisoResultado();
 
   const [ultimaActualizacion, setUltimaActualizacion] =
     useState(null);

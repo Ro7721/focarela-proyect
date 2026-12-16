@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.epiis.backfocarela.dto.request.RequestVenta;
 import com.epiis.backfocarela.dto.response.ResponseVenta;
@@ -47,21 +48,28 @@ public class BusinessVenta {
     private final DetallePedidoRepo detallePedidoRepo;
     private final BusinessComprobantePago businessComprobantePago;
     private final ComprobantePagoRepo comprobantePagoRepo;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BusinessVenta(
             VentaRepo ventaRepo,
             PedidoRepo pedidoRepo,
             DetallePedidoRepo detallePedidoRepo,
             BusinessComprobantePago businessComprobantePago,
-            ComprobantePagoRepo comprobantePagoRepo) {
+            ComprobantePagoRepo comprobantePagoRepo,
+            ApplicationEventPublisher eventPublisher) {
         this.ventaRepo = ventaRepo;
         this.pedidoRepo = pedidoRepo;
         this.detallePedidoRepo = detallePedidoRepo;
         this.businessComprobantePago = businessComprobantePago;
         this.comprobantePagoRepo = comprobantePagoRepo;
+        this.eventPublisher = eventPublisher;
     }
 
     private ResponseVenta mapVenta(Venta venta) {
+        return mapVenta(venta, comprobantePagoRepo.findByVenta_IdVenta(venta.getIdVenta()).isPresent());
+    }
+
+    private ResponseVenta mapVenta(Venta venta, boolean comprobanteDisponible) {
         ResponseVenta response = new ResponseVenta();
         response.success();
         response.setIdVenta(venta.getIdVenta());
@@ -73,6 +81,7 @@ public class BusinessVenta {
         response.setTotal(venta.getTotal());
         response.setMetodoPago(venta.getMetodoPago());
         response.setEstadoPago(venta.getEstadoPago());
+        response.setComprobanteDisponible(comprobanteDisponible);
         return response;
     }
 
@@ -87,11 +96,54 @@ public class BusinessVenta {
             throw new IllegalArgumentException("El pedido es obligatorio.");
         }
 
-        Pedido pedido = pedidoRepo.findById(request.getIdPedido()).orElse(null);
+        String estadoSolicitado = normalizarEstadoPago(request.getEstadoPago(), "PENDIENTE");
+        // El bloqueo de la fila del pedido serializa todos los cobros de ese
+        // pedido, también cuando llegan simultáneamente a distintas instancias.
+        Pedido pedido = pedidoRepo.findByIdForPaymentUpdate(request.getIdPedido()).orElse(null);
         if (pedido == null) {
             ResponseVenta response = new ResponseVenta();
             response.error();
             response.addMessage("El pedido no existe.");
+            return response;
+        }
+
+        List<Venta> ventasExistentes = ventaRepo.findByPedido_IdPedido(pedido.getIdPedido());
+        if (ventasExistentes.size() > 1) {
+            throw conflicto("El pedido tiene varias ventas asociadas. Solicita una revisión manual.");
+        }
+        if (!ventasExistentes.isEmpty()) {
+            Venta existente = ventasExistentes.get(0);
+            String estadoExistente = normalizarEstadoPago(existente.getEstadoPago(), "PENDIENTE");
+            if ("PAGADO".equals(estadoExistente)) {
+                throw conflicto("El pedido ya está pagado. No se puede registrar otro cobro.");
+            }
+            if ("ANULADO".equals(estadoExistente)) {
+                throw conflicto("La venta está anulada. Solicita una revisión manual antes de cobrar.");
+            }
+            if (!"PENDIENTE".equals(estadoExistente)) {
+                throw conflicto("La venta tiene un estado que requiere revisión manual.");
+            }
+
+            // Repetir el alta de una venta pendiente no crea otra fila. Si la
+            // solicitud confirma el pago, se actualiza esta misma venta.
+            if (!"PAGADO".equals(estadoSolicitado)) {
+                ResponseVenta response = mapVenta(existente);
+                response.addMessage("Ya existe una venta pendiente para este pedido.");
+                return response;
+            }
+
+            existente = ventaRepo.findByIdForPaymentUpdate(existente.getIdVenta())
+                    .orElseThrow(() -> conflicto("La venta dejó de estar disponible. Actualiza los datos."));
+            if (comprobantePagoRepo.findByVenta_IdVenta(existente.getIdVenta()).isPresent()) {
+                throw conflicto("La venta ya tiene un comprobante asociado. Solicita una revisión manual.");
+            }
+            aplicarDatosVenta(existente, pedido, request, estadoSolicitado, true);
+            ventaRepo.save(existente);
+            businessComprobantePago.emitirSiPagada(existente, request);
+            publicarPagoConfirmado(pedido);
+
+            ResponseVenta response = mapVenta(existente);
+            response.addMessage("Pago registrado correctamente.");
             return response;
         }
 
@@ -100,18 +152,11 @@ public class BusinessVenta {
         venta.setPedido(pedido);
         // El total se calcula siempre en el backend a partir de los detalles del
         // pedido, sin confiar en el valor enviado por el cliente.
-        venta.setTotal(calcularTotal(pedido));
-        if (venta.getTotal() <= 0) {
-            throw new IllegalArgumentException("El pedido no tiene productos con importe válido.");
-        }
-        venta.setFechaVenta(request.getFechaVenta() == null
-                ? Date.valueOf(LocalDate.now(ZONA_LIMA))
-                : Date.valueOf(request.getFechaVenta()));
-        venta.setMetodoPago(normalizarMetodoPago(request.getMetodoPago()));
-        venta.setEstadoPago(normalizarEstadoPago(request.getEstadoPago(), "PENDIENTE"));
+        aplicarDatosVenta(venta, pedido, request, estadoSolicitado, true);
 
         ventaRepo.save(venta);
         businessComprobantePago.emitirSiPagada(venta, request);
+        if ("PAGADO".equals(estadoSolicitado)) publicarPagoConfirmado(pedido);
 
         ResponseVenta response = mapVenta(venta);
         response.addMessage("Venta registrada correctamente.");
@@ -119,10 +164,13 @@ public class BusinessVenta {
     }
 
     // LISTAR TODOS
+    @Transactional(readOnly = true)
     public List<ResponseVenta> getAll() {
-        return ventaRepo.findAll()
-                .stream()
-                .map(this::mapVenta)
+        List<Venta> ventas = ventaRepo.findAll();
+        if (ventas.isEmpty()) return List.of();
+        Set<String> idsVenta = ventas.stream().map(Venta::getIdVenta).collect(Collectors.toSet());
+        Set<String> conComprobante = comprobantePagoRepo.findVentaIdsConComprobante(idsVenta);
+        return ventas.stream().map(venta -> mapVenta(venta, conComprobante.contains(venta.getIdVenta())))
                 .collect(Collectors.toList());
     }
 
@@ -177,7 +225,30 @@ public class BusinessVenta {
             throw new IllegalArgumentException("Los datos de la venta son obligatorios.");
         }
 
-        Venta venta = ventaRepo.findById(id).orElse(null);
+        if (request.getIdPedido() == null || request.getIdPedido().isBlank()) {
+            throw new IllegalArgumentException("El pedido es obligatorio.");
+        }
+
+        Venta ventaInicial = ventaRepo.findById(id).orElse(null);
+        if (ventaInicial == null) {
+            ResponseVenta response = new ResponseVenta();
+            response.error();
+            response.addMessage("La venta no existe.");
+            return response;
+        }
+
+        String idPedidoActual = ventaInicial.getPedido() == null ? null : ventaInicial.getPedido().getIdPedido();
+        java.util.SortedSet<String> idsPedidosBloqueados = new java.util.TreeSet<>();
+        if (idPedidoActual != null) idsPedidosBloqueados.add(idPedidoActual);
+        idsPedidosBloqueados.add(request.getIdPedido());
+        java.util.Map<String, Pedido> pedidosBloqueados = new java.util.HashMap<>();
+        for (String idPedido : idsPedidosBloqueados) {
+            pedidoRepo.findByIdForPaymentUpdate(idPedido).ifPresent(pedido -> pedidosBloqueados.put(idPedido, pedido));
+        }
+
+        // Se vuelve a leer la venta con bloqueo después de bloquear pedidos; así
+        // POST y PUT respetan siempre el mismo orden de adquisición de bloqueos.
+        Venta venta = ventaRepo.findByIdForPaymentUpdate(id).orElse(null);
         if (venta == null) {
             ResponseVenta response = new ResponseVenta();
             response.error();
@@ -185,16 +256,14 @@ public class BusinessVenta {
             return response;
         }
 
-        if (comprobantePagoRepo.findByVenta_IdVenta(id).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "No se puede modificar una venta con comprobante emitido.");
+        String pedidoReal = venta.getPedido() == null ? null : venta.getPedido().getIdPedido();
+        if (pedidoReal != null && !idsPedidosBloqueados.contains(pedidoReal)) {
+            throw conflicto("La venta cambió durante la operación. Actualiza los datos antes de continuar.");
         }
-
-        if (request.getIdPedido() == null || request.getIdPedido().isBlank()) {
-            throw new IllegalArgumentException("El pedido es obligatorio.");
+        if (!java.util.Objects.equals(pedidoReal, request.getIdPedido())) {
+            throw conflicto("No se puede reasignar una venta a otro pedido.");
         }
-
-        Pedido pedido = pedidoRepo.findById(request.getIdPedido()).orElse(null);
+        Pedido pedido = pedidosBloqueados.get(request.getIdPedido());
         if (pedido == null) {
             ResponseVenta response = new ResponseVenta();
             response.error();
@@ -202,21 +271,45 @@ public class BusinessVenta {
             return response;
         }
 
-        venta.setPedido(pedido);
-        venta.setTotal(calcularTotal(pedido));
-        if (venta.getTotal() <= 0) {
-            throw new IllegalArgumentException("El pedido no tiene productos con importe válido.");
+        String estadoSolicitado = normalizarEstadoPago(request.getEstadoPago(), venta.getEstadoPago());
+        String estadoAnterior = normalizarEstadoPago(venta.getEstadoPago(), "PENDIENTE");
+        if ("ANULADO".equals(estadoAnterior)) {
+            throw conflicto("La venta está anulada. Solicita una revisión manual antes de modificarla.");
         }
-        if (request.getFechaVenta() != null) {
-            venta.setFechaVenta(Date.valueOf(request.getFechaVenta()));
+
+        List<Venta> ventasDelPedido = ventaRepo.findByPedido_IdPedido(pedido.getIdPedido());
+        if (ventasDelPedido.size() > 1
+                || ventasDelPedido.stream().anyMatch(item -> !id.equals(item.getIdVenta()))) {
+            throw conflicto("El pedido tiene varias ventas asociadas. Solicita una revisión manual.");
         }
-        if (request.getMetodoPago() != null) {
-            venta.setMetodoPago(normalizarMetodoPago(request.getMetodoPago()));
+
+        boolean comprobanteExiste = comprobantePagoRepo.findByVenta_IdVenta(id).isPresent();
+        if ("PAGADO".equals(estadoAnterior)) {
+            if (!"PAGADO".equals(estadoSolicitado)) {
+                throw conflicto("No se puede cambiar el estado de una venta pagada.");
+            }
+            if (comprobanteExiste) {
+                throw conflicto("La venta ya tiene un comprobante emitido.");
+            }
+            // Recuperación únicamente documental: no se modifica ni se vuelve
+            // a registrar el pago, la fecha o el método de la venta.
+            businessComprobantePago.emitirSiPagada(venta, request);
+            ResponseVenta respuestaRecuperada = mapVenta(venta);
+            respuestaRecuperada.addMessage("Comprobante recuperado para la venta pagada existente.");
+            return respuestaRecuperada;
         }
-        venta.setEstadoPago(normalizarEstadoPago(request.getEstadoPago(), venta.getEstadoPago()));
+        if (comprobanteExiste) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "No se puede modificar una venta con comprobante emitido.");
+        }
+
+        aplicarDatosVenta(venta, pedido, request, estadoSolicitado, false);
 
         ventaRepo.save(venta);
         businessComprobantePago.emitirSiPagada(venta, request);
+        if (!"PAGADO".equals(estadoAnterior) && "PAGADO".equals(estadoSolicitado)) {
+            publicarPagoConfirmado(pedido);
+        }
 
         ResponseVenta response = mapVenta(venta);
         response.addMessage("Venta actualizada correctamente.");
@@ -224,13 +317,24 @@ public class BusinessVenta {
     }
 
     // ELIMINAR
+    @Transactional
     public void delete(String id) {
-        if (comprobantePagoRepo.findByVenta_IdVenta(id).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "No se puede eliminar una venta con comprobante emitido.");
-        }
-        Venta venta = ventaRepo.findById(id)
+        Venta inicial = ventaRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Venta no encontrada."));
+        String idPedido = inicial.getPedido().getIdPedido();
+        pedidoRepo.findByIdForPaymentUpdate(idPedido);
+        Venta venta = ventaRepo.findByIdForPaymentUpdate(id)
+                .orElseThrow(() -> new RuntimeException("Venta no encontrada."));
+        if (ventaRepo.findByPedido_IdPedido(idPedido).size() != 1) {
+            throw conflicto("El pedido tiene varias ventas asociadas. Solicita una revisión manual.");
+        }
+        String estado = normalizarEstadoPago(venta.getEstadoPago(), "PENDIENTE");
+        if ("PAGADO".equals(estado) || "ANULADO".equals(estado)) {
+            throw conflicto("No se puede eliminar una venta pagada o anulada. Solicita una revisión manual.");
+        }
+        if (comprobantePagoRepo.findByVenta_IdVenta(id).isPresent()) {
+            throw conflicto("No se puede eliminar una venta con comprobante emitido.");
+        }
         ventaRepo.delete(venta);
     }
 
@@ -246,6 +350,39 @@ public class BusinessVenta {
                         BigDecimal.valueOf(detalle.getCantidad() == null ? 0 : detalle.getCantidad())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return total.doubleValue();
+    }
+
+    private void aplicarDatosVenta(Venta venta, Pedido pedido, RequestVenta request,
+            String estadoPago, boolean fechaPorDefecto) {
+        venta.setPedido(pedido);
+        venta.setTotal(calcularTotal(pedido));
+        if (venta.getTotal() <= 0) {
+            throw new IllegalArgumentException("El pedido no tiene productos con importe válido.");
+        }
+        if (request.getFechaVenta() != null) {
+            venta.setFechaVenta(Date.valueOf(request.getFechaVenta()));
+        } else if (fechaPorDefecto) {
+            venta.setFechaVenta(Date.valueOf(LocalDate.now(ZONA_LIMA)));
+        }
+        if (request.getMetodoPago() != null || fechaPorDefecto) {
+            venta.setMetodoPago(normalizarMetodoPago(request.getMetodoPago()));
+        }
+        venta.setEstadoPago(estadoPago);
+    }
+
+    private ResponseStatusException conflicto(String mensaje) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, mensaje);
+    }
+
+    private void publicarPagoConfirmado(Pedido pedido) {
+        List<DetallePedido> detalles = detallePedidoRepo.findByPedido_IdPedido(pedido.getIdPedido());
+        int cantidadItems = detalles == null ? 0 : detalles.stream()
+                .map(DetallePedido::getCantidad).filter(cantidad -> cantidad != null)
+                .mapToInt(Integer::intValue).sum();
+        String nombreCliente = pedido.getCliente() == null ? "" : pedido.getCliente().getNombre();
+        eventPublisher.publishEvent(new PedidoRealtimeEvent("pedido_actualizado",
+                new PedidoRealtimeEvent.Payload(pedido.getIdPedido(), pedido.getEstado(),
+                        new PedidoRealtimeEvent.Resumen(nombreCliente, cantidadItems))));
     }
 
     private String normalizarMetodoPago(String metodoPago) {

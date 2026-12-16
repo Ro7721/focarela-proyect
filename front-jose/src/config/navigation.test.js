@@ -14,11 +14,8 @@ describe('navegación por rol', () => {
     expect(normalizeRole(null)).toBe('');
   });
 
-  test('cocina solo accede a Dashboard y Pedidos', () => {
-    expect(getPagesForRole('COCINA').map(pagina => pagina.name)).toEqual([
-      'Dashboard',
-      'Pedidos',
-    ]);
+  test('cocina solo accede a su panel', () => {
+    expect(getPagesForRole('COCINA').map(pagina => pagina.name)).toEqual(['Cocina']);
   });
 
   test('cajero accede a Caja, Pedidos y Comprobantes, no a Usuarios', () => {
@@ -30,7 +27,7 @@ describe('navegación por rol', () => {
   test('resuelve rutas conocidas y rechaza las prohibidas', () => {
     expect(resolveRoute(ROUTES.HOME, 'ADMIN')).toEqual({ type: 'home' });
     expect(resolveRoute(ROUTES.LOGIN, 'ADMIN')).toEqual({ type: 'login' });
-    expect(resolveRoute('/admin', 'COCINA')).toEqual({ type: 'page', page: 'Dashboard' });
+    expect(resolveRoute('/admin', 'COCINA')).toEqual({ type: 'page', page: 'Cocina' });
     expect(resolveRoute('/admin/caja/', 'CAJERO')).toEqual({ type: 'page', page: 'Caja' });
     expect(resolveRoute('/admin/caja', 'COCINA')).toEqual({ type: 'forbidden', page: 'Caja' });
     expect(resolveRoute('/ruta-inexistente', 'ADMIN')).toEqual({ type: 'unknown' });
@@ -47,9 +44,8 @@ describe('validación del checkout', () => {
   const base = {
     nombre: 'Ana Pérez',
     telefono: '987654321',
-    correo: '',
     direccion: 'Av. Principal 123',
-    tipoEntrega: 'Delivery',
+    tipoEntrega: 'DELIVERY',
   };
 
   test('acepta datos completos de delivery', () => {
@@ -58,7 +54,7 @@ describe('validación del checkout', () => {
 
   test('exige dirección solo para delivery', () => {
     expect(validateCheckout({ ...base, direccion: '' }).direccion).toBeDefined();
-    expect(validateCheckout({ ...base, direccion: '', tipoEntrega: 'Para llevar' }).direccion).toBeUndefined();
+    expect(validateCheckout({ ...base, direccion: '', tipoEntrega: 'RECOJO' }).direccion).toBeUndefined();
   });
 
   test('rechaza teléfonos que no son celulares de 9 dígitos', () => {
@@ -66,8 +62,4 @@ describe('validación del checkout', () => {
     expect(validateCheckout({ ...base, telefono: '887654321' }).telefono).toBeDefined();
   });
 
-  test('valida el correo solo cuando se informa', () => {
-    expect(validateCheckout({ ...base, correo: '' }).correo).toBeUndefined();
-    expect(validateCheckout({ ...base, correo: 'no-es-correo' }).correo).toBeDefined();
-  });
 });

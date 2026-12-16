@@ -34,6 +34,15 @@ export async function consultarDashboard(puedeVerVentas) {
     try {
       if (ventasResult.status === 'rejected') throw ventasResult.reason;
       datos.ventas = validarLista(ventasResult.value);
+      const ventaPorPedido = new Map(datos.ventas.map(venta => [String(venta.idPedido), venta]));
+      if (Array.isArray(datos.pedidos)) {
+        datos.pedidos = datos.pedidos.map(pedido => {
+          const venta = ventaPorPedido.get(String(pedido.idPedido));
+          return { ...pedido, estadoPago: venta?.estadoPago || null,
+            ventaId: venta?.idVenta || null,
+            comprobanteDisponible: venta?.comprobanteDisponible };
+        });
+      }
     } catch (error) {
       datos.errorVentas = mensajeError(error);
     }

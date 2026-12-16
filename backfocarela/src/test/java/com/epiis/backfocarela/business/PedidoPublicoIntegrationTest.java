@@ -16,7 +16,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.epiis.backfocarela.dto.request.RequestDetallePedido;
+import com.epiis.backfocarela.dto.request.RequestPedido;
 import com.epiis.backfocarela.dto.request.RequestPedidoPublico;
 import com.epiis.backfocarela.model.Producto;
 import com.epiis.backfocarela.repository.ProductoRepo;
@@ -29,8 +33,10 @@ import com.epiis.backfocarela.repository.ProductoRepo;
 @Transactional
 class PedidoPublicoIntegrationTest {
     @Autowired private BusinessPedidoPublico business;
+    @Autowired private BusinessPedido businessPedido;
     @Autowired private Validator validator;
     @Autowired private IdempotenciaPedidoPublico idempotencia;
+    @Autowired private SeguimientoPedidoPublico seguimiento;
     @Autowired private ProductoRepo productos;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -60,6 +66,47 @@ class PedidoPublicoIntegrationTest {
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM Pedido WHERE idPedido=? AND idUsuario IS NULL",
                 Integer.class, resultado.getIdPedido()));
+    }
+
+    @Test
+    void seguimientoDevuelveDatosMinimosYNoInformacionPersonal() {
+        var creado = business.crear(solicitud);
+        var resultado = seguimiento.consultar(creado.getIdPedido());
+        assertEquals(creado.getIdPedido(), resultado.codigo());
+        assertEquals(creado.getNumOrden(), resultado.numOrden());
+        assertEquals("Pendiente", resultado.estado());
+        assertEquals("Para llevar", resultado.tipoEntrega());
+        assertEquals(creado.getFecha(), resultado.fecha());
+        assertEquals(5, resultado.getClass().getRecordComponents().length);
+        assertFalse(java.util.Arrays.stream(resultado.getClass().getRecordComponents())
+                .anyMatch(c -> List.of("nombre", "telefono", "direccion", "cliente").contains(c.getName())));
+    }
+
+    @Test
+    void seguimientoNoRevelaSiElCodigoNoEsValidoONoExiste() {
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> seguimiento.consultar("no-es-uuid")).getStatusCode().value());
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> seguimiento.consultar(UUID.randomUUID().toString())).getStatusCode().value());
+    }
+
+    @Test
+    void cocinaActualizaEstadoYSeguimientoReflejaElCambio() {
+        var creado = business.crear(solicitud);
+        var autenticacion = new UsernamePasswordAuthenticationToken("cocina-prueba", null,
+                List.of(new SimpleGrantedAuthority("ROLE_COCINA")));
+        SecurityContextHolder.getContext().setAuthentication(autenticacion);
+        try {
+            RequestPedido actualizacion = new RequestPedido();
+            actualizacion.setEstado("En cocina");
+            businessPedido.update(creado.getIdPedido(), actualizacion);
+            assertEquals("En cocina", seguimiento.consultar(creado.getIdPedido()).estado());
+            actualizacion.setEstado("Listo");
+            businessPedido.update(creado.getIdPedido(), actualizacion);
+            assertEquals("Listo", seguimiento.consultar(creado.getIdPedido()).estado());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

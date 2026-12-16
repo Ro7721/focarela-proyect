@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.Locale;
 
 import com.epiis.backfocarela.business.BusinessComprobantePago;
 import com.epiis.backfocarela.dto.response.ResponseComprobantePago;
@@ -37,11 +38,17 @@ public class ComprobantePagoController {
             @PathVariable String idComprobante,
             @RequestParam(defaultValue = "false") boolean descargar) {
         String disposition = descargar ? "attachment" : "inline";
+        ResponseComprobantePago comprobante = businessComprobantePago.getById(idComprobante);
+        String tipo = comprobante.getTipoComprobante().toLowerCase(Locale.ROOT);
+        tipo = tipo.substring(0, 1).toUpperCase(Locale.ROOT) + tipo.substring(1);
+        String numero = comprobante.getNumOrden() == null
+                ? comprobante.getNumeroComprobante().replaceAll("[^a-zA-Z0-9-]", "")
+                : String.format(Locale.ROOT, "PED-%03d", comprobante.getNumOrden());
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.builder(disposition)
-                                .filename("comprobante-" + idComprobante + ".pdf")
+                                .filename("Focarela-" + tipo + "-" + numero + ".pdf")
                                 .build()
                                 .toString())
                 .body(businessComprobantePago.generarPdf(idComprobante));

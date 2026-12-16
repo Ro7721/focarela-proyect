@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNotificar } from '../../context/NotificacionesContext';
 import { actualizarPedido, listarPedidos } from '../../services/api/pedido/apipedido';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../config/navigation';
@@ -8,9 +9,12 @@ import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Loader from '../../components/ui/Loader';
 import ErrorMessage from '../../components/ui/ErrorMessage';
+import Modal from '../../components/ui/Modal';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import './cocina-responsive.css';
 
 const ESTADO_SIGUIENTE = { Pendiente: 'En cocina', 'En cocina': 'Listo' };
+const PRIORIDAD_ESTADO = { Pendiente: 0, 'En cocina': 1, Listo: 2 };
 const REFRESCO_RESPALDO_MS = 300000;
 
 export default function Cocina() {
@@ -21,13 +25,23 @@ export default function Cocina() {
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState('');
   const [error, setError] = useState('');
+  const notificar = useNotificar();
+  const bloqueo = useRef(false);
+  const [errorAccion, setErrorAccion] = useState('');
+  const [pedidoPendiente, setPedidoPendiente] = useState(null);
+  const cerrarConfirmacion = useCallback(() => {
+    if (!ocupado) { setPedidoPendiente(null); setErrorAccion(''); }
+  }, [ocupado]);
+  const dialogoRef = useDialogA11y(Boolean(pedidoPendiente), cerrarConfirmacion);
 
   const cargar = useCallback(async () => {
     try {
       const data = await listarPedidos();
       const lista = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : data;
       if (!Array.isArray(lista)) throw new Error('El servidor devolvió una lista inválida.');
-      setPedidos(lista.filter(pedido => Object.prototype.hasOwnProperty.call(ESTADO_SIGUIENTE, pedido.estado)));
+      setPedidos(lista.filter(pedido => Object.prototype.hasOwnProperty.call(PRIORIDAD_ESTADO, pedido.estado))
+        .sort((a, b) => PRIORIDAD_ESTADO[a.estado] - PRIORIDAD_ESTADO[b.estado]
+          || String(a.fecha || '').localeCompare(String(b.fecha || ''))));
       setError('');
     } catch (fallo) {
       setError(fallo.message || 'No se pudieron cargar los pedidos.');
@@ -50,9 +64,11 @@ export default function Cocina() {
 
   const avanzar = async pedido => {
     const siguiente = ESTADO_SIGUIENTE[pedido.estado];
-    if (!siguiente || ocupado) return;
+    if (!siguiente || bloqueo.current) return false;
+    bloqueo.current = true;
     setOcupado(pedido.idPedido);
     setError('');
+    setErrorAccion('');
     try {
       const respuesta = await actualizarPedido(pedido.idPedido, { estado: siguiente });
       if (respuesta?.type === 'error' || respuesta?.success === false) {
@@ -60,14 +76,33 @@ export default function Cocina() {
       }
       setPedidos(anterior => anterior
         .map(item => item.idPedido === pedido.idPedido ? { ...item, estado: siguiente } : item)
-        .filter(item => Object.prototype.hasOwnProperty.call(ESTADO_SIGUIENTE, item.estado)));
+        .filter(item => Object.prototype.hasOwnProperty.call(PRIORIDAD_ESTADO, item.estado)));
       window.dispatchEvent(new CustomEvent('focarela:pedidos-actualizados'));
+      notificar(siguiente === 'En cocina'
+        ? `Preparación del pedido iniciada correctamente. N.º ${pedido.numOrden ?? '—'}`
+        : `Pedido listo para entregar. N.º ${pedido.numOrden ?? '—'}`);
+      return true;
     } catch (fallo) {
-      setError(fallo.message || 'No se pudo actualizar el estado.');
-      cargar();
+      const mensajeFallo = fallo.message || 'No se pudo actualizar el estado.';
+      await cargar();
+      setErrorAccion(mensajeFallo);
+      return false;
     } finally {
+      bloqueo.current = false;
       setOcupado('');
     }
+  };
+
+  const confirmarAvance = async () => {
+    if (!pedidoPendiente || ocupado) return;
+    if (await avanzar(pedidoPendiente)) setPedidoPendiente(null);
+  };
+
+  const confirmarConEnter = evento => {
+    if (evento.key !== 'Enter' || ocupado) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    confirmarAvance();
   };
 
   if (!autorizado) return <main className="p-8" role="alert">Acceso no disponible.</main>;
@@ -98,7 +133,7 @@ export default function Cocina() {
             <article key={pedido.idPedido} className="rounded-xl bg-white p-5 shadow">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-xl font-bold">Pedido N° {pedido.numOrden ?? '—'}</h2>
-                <StatusBadge className="rounded-full bg-orange-100 px-3 py-1 text-sm font-semibold text-orange-800">{pedido.estado}</StatusBadge>
+                <StatusBadge className={`rounded-full px-3 py-1 text-sm font-semibold ${pedido.estado === 'Listo' ? 'bg-green-100 text-green-800' : pedido.estado === 'En cocina' ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`}>{pedido.estado}</StatusBadge>
               </div>
               <p className="mt-2 text-gray-700">{pedido.clienteNombre || pedido.cliente?.nombre || 'Cliente'}</p>
               <ul className="mt-3 space-y-1 text-sm text-gray-600">
@@ -109,15 +144,79 @@ export default function Cocina() {
               <p className="mt-3 font-semibold">Total: {formatCurrency(pedido.total)}</p>
               <Button
                 type="button"
-                disabled={Boolean(ocupado)}
-                onClick={() => avanzar(pedido)}
-                className="mt-4 w-full rounded-lg bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-800 disabled:opacity-60"
+                disabled={Boolean(ocupado) || pedido.estado === 'Listo'}
+                onClick={() => setPedidoPendiente(pedido)}
+                className={`cocina-avance cocina-avance-${pedido.estado === 'Pendiente' ? 'pendiente' : pedido.estado === 'En cocina' ? 'preparacion' : 'listo'}`}
               >
-                {ocupado === pedido.idPedido ? 'Actualizando...' : `Avanzar a ${ESTADO_SIGUIENTE[pedido.estado]}`}
+                {ocupado === pedido.idPedido
+                  ? 'Actualizando...'
+                  : pedido.estado === 'Pendiente'
+                    ? 'Iniciar preparación'
+                    : pedido.estado === 'En cocina'
+                      ? 'Marcar listo'
+                      : 'Listo ✓'}
               </Button>
             </article>
           ))}
         </section>
+      )}
+      {pedidoPendiente && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={evento => {
+            if (evento.target === evento.currentTarget && !ocupado) cerrarConfirmacion();
+          }}
+        >
+          <Modal
+            ref={dialogoRef}
+            as="section"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cocina-confirmacion-titulo"
+            aria-busy={Boolean(ocupado)}
+            tabIndex={-1}
+            onKeyDown={confirmarConEnter}
+            className={`cocina-confirmacion cocina-confirmacion-${pedidoPendiente.estado === 'Pendiente' ? 'iniciar' : 'listo'}`}
+          >
+            <h2 id="cocina-confirmacion-titulo" className="cocina-confirmacion-titulo">
+              {pedidoPendiente.estado === 'Pendiente' ? '¿Iniciar preparación?' : '¿Finalizar preparación?'}
+            </h2>
+            <p className="cocina-confirmacion-numero">N.º {pedidoPendiente.numOrden ?? '—'}</p>
+            <p className="cocina-confirmacion-pregunta">
+              {pedidoPendiente.estado === 'Pendiente'
+                ? 'Confirma para comenzar a preparar este pedido.'
+                : 'Confirma que este pedido está listo.'}
+            </p>
+            <ul className="cocina-confirmacion-productos" aria-label="Productos del pedido">
+              {(pedidoPendiente.detalles || []).map((detalle, indice) => (
+                <li key={detalle.idDetalle || indice}>
+                  <strong>{detalle.cantidad} ×</strong>
+                  <span>{detalle.productoNombre || detalle.nombre || 'Producto'}</span>
+                </li>
+              ))}
+            </ul>
+            {errorAccion && <ErrorMessage role="alert">{errorAccion}</ErrorMessage>}
+            {ocupado && <p className="cocina-confirmacion-progreso" role="status">Actualizando pedido…</p>}
+            <div className="cocina-confirmacion-acciones">
+              <Button
+                type="button"
+                onClick={cerrarConfirmacion}
+                disabled={Boolean(ocupado)}
+                className="cocina-confirmacion-cancelar"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={confirmarAvance}
+                disabled={Boolean(ocupado)}
+                className="cocina-confirmacion-confirmar"
+              >
+                {ocupado ? 'Actualizando…' : 'Confirmar'}
+              </Button>
+            </div>
+          </Modal>
+        </div>
       )}
     </main>
   );

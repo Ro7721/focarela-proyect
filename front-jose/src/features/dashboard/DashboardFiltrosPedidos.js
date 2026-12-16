@@ -8,7 +8,7 @@ export default function DashboardFiltrosPedidos({ busqueda, setBusqueda, filtroE
     <div className="dashboard-field">
       <label htmlFor="dashboard-busqueda">Buscar pedido</label>
       <div className="dashboard-search"><Icono nombre="buscar" size={19} />
-        <Input id="dashboard-busqueda" type="search" placeholder="PED-001, cliente o referencia..."
+        <Input id="dashboard-busqueda" type="search" placeholder="N° 7, PED-007, cliente o fecha..."
           value={busqueda} onChange={evento => { setBusqueda(evento.target.value); setPagina(1); }} />
       </div>
     </div>

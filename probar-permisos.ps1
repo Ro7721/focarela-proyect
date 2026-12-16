@@ -131,6 +131,31 @@ function New-TestOrder([string]$IdempotencyKey, [string]$Name = 'Cliente Prueba'
     return $id
 }
 
+function New-TrackingTestOrder {
+    $phone = '9' + (Get-Random -Minimum 10000000 -Maximum 99999999)
+    $response = Invoke-Api -Method POST -Path '/api/publico/pedidos' -Headers @{
+        'Idempotency-Key' = [guid]::NewGuid().ToString()
+    } -Body @{
+        nombre = 'Cliente Seguimiento'
+        telefono = $phone
+        tipoEntrega = 'RECOJO'
+        direccion = ''
+        detalles = @(@{ idProducto = $ActiveProductId; cantidad = 1 })
+        sitioWeb = ''
+    }
+    $script:LastPublicOrderStatus = [int]$response.Status
+    if ($response.Status -ne 201 -or -not $response.Body.codigo -or -not $response.Body.numOrden) {
+        throw "No se pudo crear el pedido temporal de seguimiento (HTTP $($response.Status)): $($response.Raw)"
+    }
+    $id = [string]$response.Body.codigo
+    $TestOrderIds.Add($id)
+    return [pscustomobject]@{
+        Id = $id
+        Telefono = $phone
+        NumOrden = [int]$response.Body.numOrden
+    }
+}
+
 function Get-TestOrderClientId([string]$Id) {
     try {
         $order = Invoke-Api -Method GET -Path "/pedido/buscar/$Id" -Token $Tokens.ADMIN
@@ -308,8 +333,37 @@ try {
     $adminHasInactive = @($adminProducts.Body | Where-Object { [string]$_.idProducto -eq $createdProductId -and $_.estado -eq $false }).Count -gt 0
     Add-Result 'Menú: inactivo visible en lista ADMIN' '200 y aparece' $adminProducts.Status ($adminProducts.Status -eq 200 -and $adminHasInactive)
 
-    [void](New-TestOrder)
+    $trackingOrder = New-TrackingTestOrder
     Add-Result 'i) POST pedido público sin token' '201' $LastPublicOrderStatus ($LastPublicOrderStatus -eq 201)
+    $trackingPath = '/api/publico/pedidos/seguimiento?numOrden={0}&telefono={1}' -f `
+        $trackingOrder.NumOrden, [uri]::EscapeDataString($trackingOrder.Telefono)
+    $trackingResponse = Invoke-Api -Method GET -Path $trackingPath
+    $trackingFields = @('numOrden', 'estado', 'tipoEntrega', 'fecha')
+    $actualFields = @($trackingResponse.Body.PSObject.Properties.Name)
+    $trackingShapeOk = $trackingResponse.Status -eq 200 `
+        -and (Test-NumericOrderNumber $trackingResponse.Body.numOrden) `
+        -and @($trackingFields | Where-Object { $_ -notin $actualFields }).Count -eq 0 `
+        -and @($actualFields | Where-Object { $_ -in @('codigo', 'idPedido', 'nombre', 'telefono', 'direccion') }).Count -eq 0
+    Add-Result 'Seguimiento por número y teléfono' '200; campos mínimos sin UUID/PII' `
+        $trackingResponse.Status ([bool]$trackingShapeOk)
+
+    $wrongPhone = $trackingOrder.Telefono.Substring(0, 8) + `
+        $(if ($trackingOrder.Telefono.EndsWith('0')) { '1' } else { '0' })
+    $wrongPhonePath = '/api/publico/pedidos/seguimiento?numOrden={0}&telefono={1}' -f `
+        $trackingOrder.NumOrden, [uri]::EscapeDataString($wrongPhone)
+    $wrongPhoneResponse = Invoke-Api -Method GET -Path $wrongPhonePath
+    [void](Test-Status $wrongPhoneResponse @(404) 'Seguimiento: teléfono incorrecto' '404 genérico')
+
+    $unknownPath = '/api/publico/pedidos/seguimiento?numOrden={0}&telefono={1}' -f `
+        ($trackingOrder.NumOrden + 1000000), [uri]::EscapeDataString($trackingOrder.Telefono)
+    $unknownResponse = Invoke-Api -Method GET -Path $unknownPath
+    $sameNotFound = $unknownResponse.Status -eq 404 -and $wrongPhoneResponse.Status -eq 404 `
+        -and [string]$unknownResponse.Body.message -eq [string]$wrongPhoneResponse.Body.message
+    Add-Result 'Seguimiento: teléfono incorrecto indistinguible de inexistente' `
+        'mismo 404 genérico' $unknownResponse.Status ([bool]$sameNotFound)
+
+    $malformedResponse = Invoke-Api -Method GET -Path '/api/publico/pedidos/seguimiento?numOrden=abc&telefono=987654321'
+    [void](Test-Status $malformedResponse @(400) 'Seguimiento: formato inválido' '400 JSON')
 
     $deleteOrder = New-TestOrder
     $deleteClientId = Get-TestOrderClientId $deleteOrder
@@ -341,24 +395,17 @@ try {
     if ($stepTwoOk) {
         $response = Update-TestOrder $kitchenOrder 'Entregado' $Tokens.COCINA
         [void](Test-Status $response @(403) 'e) COCINA intenta Entregado' '403')
+        $response = Update-TestOrder $kitchenOrder 'Entregado' $Tokens.CAJERO
+        [void](Test-Status $response @(409) 'f) CAJERO: pedido impago no se entrega' '409 (venta pagada obligatoria)')
     }
     else {
         Add-Result 'e) COCINA intenta Entregado' '403' 0 $false
+        Add-Result 'f) CAJERO: pedido impago no se entrega' '409 (venta pagada obligatoria)' 0 $false
     }
-
-    $cashierOrder = New-TestOrder
-    $response = Update-TestOrder $cashierOrder 'En cocina' $Tokens.COCINA
-    if ($response.Status -eq 200) { $response = Update-TestOrder $cashierOrder 'Listo' $Tokens.COCINA }
-    if ($response.Status -eq 200) {
-        $response = Update-TestOrder $cashierOrder 'Entregado' $Tokens.CAJERO
-    }
-    [void](Test-Status $response @(200) 'f) CAJERO: Listo → Entregado' '200')
-
-    $pendingOrder = New-TestOrder
-    $response = Update-TestOrder $pendingOrder 'En cocina' $Tokens.CAJERO
-    [void](Test-Status $response @(403) 'g) CAJERO: Pendiente → En cocina' '403')
 
     $editOrder = New-TestOrder
+    $response = Update-TestOrder $editOrder 'En cocina' $Tokens.CAJERO
+    [void](Test-Status $response @(403) 'g) CAJERO: Pendiente → En cocina' '403')
     $response = Invoke-Api -Method POST -Path '/pedido/insertar' -Token $Tokens.COCINA -Body @{}
     [void](Test-Status $response @(403) 'h) COCINA crea pedido manual' '403')
     $response = Update-TestOrder $editOrder 'Pendiente' $Tokens.COCINA @{ referencia = 'edición no autorizada' }
@@ -396,7 +443,13 @@ finally {
     $HttpClient.Dispose()
 }
 
-$Results | Format-Table -AutoSize | Out-String | Write-Output
+$encabezado = 'CASO | ESPERADO | OBTENIDO | RESULTADO'
+$lineasResultado = @($encabezado) + @($Results | ForEach-Object {
+    '{0,-54} | {1,-26} | {2,-14} | {3}' -f $_.Caso, $_.'Código esperado', $_.'Código obtenido', $_.Resultado
+})
+$rutaResultado = Join-Path $PSScriptRoot 'resultado-permisos.txt'
+[System.IO.File]::WriteAllLines($rutaResultado, [string[]]$lineasResultado, [System.Text.UTF8Encoding]::new($false))
+$lineasResultado | Write-Output
 $hasFailures = @($Results | Where-Object Resultado -eq 'FALLO').Count -gt 0
 if ($NoExit) {
     $global:FocarelaPermissionTestFailed = $hasFailures

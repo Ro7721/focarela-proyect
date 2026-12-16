@@ -16,7 +16,7 @@ export default function CartItem({ item, cambiarCantidad, quitarProducto }: Prop
         <img
           src={item.imagen}
           alt={`Imagen de ${item.nombre} en el pedido`}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain object-center"
           width="80"
           height="80"
           loading="lazy"

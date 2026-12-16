@@ -2,7 +2,6 @@ import React from "react";
 
 import "./Dashboard.css";
 
-import Topbar from "../../components/layout/Topbar";
 
 
 import { useAuth } from "../../context/AuthContext";
@@ -62,8 +61,6 @@ function Dashboard() {
   if (!puedeVerPedidos) {
     return (
       <main className="main-content dashboard-main">
-        <Topbar titulo="Dashboard" />
-
         <EstadoVacio
           titulo="Acceso no disponible"
           descripcion="Tu rol no tiene permisos para consultar este módulo."
@@ -81,8 +78,6 @@ function Dashboard() {
     <main className="main-content dashboard-main">
 
       <div inert={seleccionado ? true : undefined}>
-
-        <Topbar titulo="Dashboard" />
 
         <DashboardEncabezado puedeVerVentas={puedeVerVentas} cargando={cargando}
           errores={{ pedidos: errorPedidos, ventas: errorVentas, clientes: errorClientes }}

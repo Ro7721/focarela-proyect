@@ -7,12 +7,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
 
   gap: 24px;
 
   width: 100%;
   min-width: 0;
   min-height: 80px;
+  flex: 0 0 auto;
 
   padding: 16px 28px;
 
@@ -116,8 +120,11 @@
   align-items: center;
 
   gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
 
   color: var(--topbar-muted);
+  background: #f1efed;
 
   font-size: 12px;
   font-weight: 600;
@@ -138,18 +145,21 @@
 
 .topbar-global .topbar-user-role.administrador {
   color: #9a3412;
+  background: #fff1e6;
 }
 
 /* ROL CAJERO */
 
 .topbar-global .topbar-user-role.cajero {
   color: #1d4ed8;
+  background: #eff6ff;
 }
 
 /* ROL COCINA */
 
 .topbar-global .topbar-user-role.cocina {
   color: #92400e;
+  background: #fef3c7;
 }
 
 /* ROL NO DISPONIBLE */
@@ -183,6 +193,34 @@
   user-select: none;
 }
 
+.topbar-global .topbar-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--topbar-border);
+  border-radius: 10px;
+  background: #fffaf5;
+  color: #7c2d12;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.topbar-global .topbar-logout:hover {
+  background: #fff1e6;
+  border-color: #f0c8ae;
+}
+
+.topbar-global .topbar-logout:focus-visible {
+  outline: 3px solid #d47a5d;
+  outline-offset: 3px;
+}
+
 /* RESPONSIVE: TABLETS */
 
 @media (max-width: 850px) {
@@ -212,6 +250,8 @@
     width: 42px;
     height: 42px;
   }
+
+  .topbar-global .topbar-logout { padding: 8px 10px; }
 }
 
 /* RESPONSIVE: CELULARES */
@@ -236,9 +276,19 @@
 
   .topbar-global .topbar-user {
     gap: 9px;
-
-    padding-left: 12px;
+    max-width: 58%;
+    padding-left: 8px;
   }
+
+  .topbar-global .topbar-user-info { flex: 1; }
+
+  .topbar-global .topbar-logout {
+    width: 42px;
+    flex: 0 0 42px;
+    padding: 8px;
+  }
+
+  .topbar-global .topbar-logout span { display: none; }
 
   .topbar-global .topbar-user-name {
     font-size: 12px;
@@ -256,6 +306,8 @@
 
     font-size: 12px;
   }
+
+  .topbar-global .topbar-logout { gap: 6px; padding: 7px 8px; font-size: 12px; }
 }
 
 /* PANTALLAS MUY PEQUEÑAS */
@@ -283,6 +335,8 @@
     border-top: 1px solid var(--topbar-border);
   }
 
+  .topbar-global .topbar-user { max-width: 100%; }
+
   .topbar-global .topbar-user-info {
     flex: 1;
 
@@ -293,4 +347,8 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+
+  .topbar-global .topbar-logout { flex-shrink: 0; }
+  .topbar-global .topbar-logout { width: auto; flex-basis: auto; padding: 7px 8px; }
+  .topbar-global .topbar-logout span { display: inline; }
 }

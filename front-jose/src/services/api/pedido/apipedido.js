@@ -17,3 +17,11 @@ export async function crearPedidoPublico(datos, claveIdempotencia) {
   });
   return data;
 }
+
+export async function consultarPedidoPublico(numOrden, telefono, config = {}) {
+  const { data } = await api.get('/api/publico/pedidos/seguimiento', {
+    ...config,
+    params: { numOrden, telefono },
+  });
+  return data;
+}

@@ -102,6 +102,99 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500': { description: Error interno. }
+  /api/publico/pedidos/seguimiento:
+    get:
+      tags: [Pedidos]
+      summary: Consultar un pedido por número y teléfono
+      description: |
+        Consulta pública limitada a 30 solicitudes por IP cada 10 minutos (en memoria
+        por instancia; no confía en X-Forwarded-For). numOrden se busca dentro del día
+        actual de Lima y telefono debe coincidir con Cliente.telefono. La respuesta no
+        contiene UUID ni información personal.
+      security: []
+      x-required-roles: []
+      parameters:
+        - name: numOrden
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: telefono
+          in: query
+          required: true
+          description: Celular de 9 dígitos que empieza con 9.
+          schema: { type: string, pattern: '^9[0-9]{8}$' }
+      responses:
+        '200':
+          description: Estado actual del pedido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [numOrden, estado, tipoEntrega, fecha]
+                properties:
+                  numOrden: { type: integer }
+                  estado: { type: string, enum: [Pendiente, En cocina, Listo, Entregado] }
+                  tipoEntrega: { type: string }
+                  fecha: { type: string, format: date-time }
+        '400':
+          description: Número o teléfono con formato inválido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No hay coincidencia para el número, día y teléfono proporcionados.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Límite de consultas excedido; incluye Retry-After en segundos.
+          headers:
+            Retry-After:
+              schema: { type: integer, example: 600 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/publico/pedidos/{codigo}:
+    get:
+      tags: [Pedidos]
+      summary: Consultar el estado de un pedido propio
+      description: |
+        Consulta pública usando el UUID aleatorio (UUID v4) devuelto al crear el pedido.
+        Devuelve solo el código, número de orden, estado, tipo de entrega y fecha; no
+        expone nombre, teléfono ni dirección. Límite por defecto: 60 consultas por IP
+        cada 10 minutos, en memoria por instancia; no confía en X-Forwarded-For.
+      security: []
+      x-required-roles: []
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          description: UUID devuelto por POST /api/publico/pedidos.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Estado actual del pedido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [codigo, estado]
+                properties:
+                  codigo: { type: string, format: uuid }
+                  numOrden: { type: integer, nullable: true }
+                  estado: { type: string, example: En cocina }
+                  tipoEntrega: { type: string, example: Para llevar }
+                  fecha: { type: string, format: date-time }
+        '404':
+          description: UUID mal formado o pedido inexistente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Límite de consultas excedido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /api/staff/pedidos/stream:
     get:
       tags: [Pedidos]
@@ -686,6 +779,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PedidoResponse'
+        '409':
+          description: Conflicto de estado. No se puede entregar un pedido sin una única venta pagada.
   /pedido/eliminar/{idPedido}:
     delete:
       tags: [Pedidos]
@@ -707,6 +802,8 @@ paths:
       summary: Registrar venta
       description: |
         Cuando estadoPago sea PAGADO se emite un comprobante una sola vez.
+        Se conserva una sola venta por pedido: una venta pendiente se actualiza en el mismo registro;
+        un pedido ya pagado, anulado o con ventas duplicadas responde 409.
         tipoComprobante acepta TICKET, BOLETA o FACTURA. Si se omite, se usa BOLETA.
         TICKET requiere dniCliente (8 digitos) y nombreCliente. FACTURA requiere
         rucCliente (11 digitos) y razonSocialCliente.
@@ -735,6 +832,8 @@ paths:
                 $ref: '#/components/schemas/VentaResponse'
         '400':
           description: Datos del comprobante invalidos.
+        '409':
+          description: Ya existe una venta pagada, anulada o duplicada para el pedido.
   /venta/listar:
     get:
       tags: [Ventas]
@@ -850,7 +949,10 @@ paths:
     put:
       tags: [Ventas]
       summary: Actualizar venta
-      description: Las ventas con comprobante emitido no se pueden modificar.
+      description: |
+        Una venta pendiente puede actualizarse para confirmar el pago.
+        Una venta pagada sin comprobante solo permite recuperar su emisión documental sin alterar el cobro.
+        Los demás cambios de una venta pagada o anulada requieren revisión manual.
       x-required-roles: [ADMIN, CAJERO]
       parameters:
         - $ref: '#/components/parameters/IdVenta'
@@ -868,7 +970,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/VentaResponse'
         '409':
-          description: Venta bloqueada porque ya tiene comprobante emitido.
+          description: Venta pagada, anulada, duplicada o bloqueada por comprobante existente.
         '400':
           description: Datos del comprobante invalidos.
   /venta/eliminar/{idVenta}:
@@ -1886,6 +1988,9 @@ components:
               type: string
             estadoPago:
               type: string
+            comprobanteDisponible:
+              type: boolean
+              description: Indica si esta venta ya tiene un comprobante emitido.
     ComprobanteResponse:
       type: object
       properties:

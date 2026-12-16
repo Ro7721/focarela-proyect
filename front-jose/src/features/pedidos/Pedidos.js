@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useState,
   useCallback,
@@ -18,11 +19,14 @@ import ModalConfirmacionPedido from './ModalConfirmacionPedido';
 import ModalVistaPreviaPedido from './ModalVistaPreviaPedido';
 import ModalPedidoExitoso from './ModalPedidoExitoso';
 import ModalComprobante from './ModalComprobante';
+import ModalCobroPedido from './ModalCobroPedido';
+import ModalConfirmacionEntrega from './ModalConfirmacionEntrega';
 import PedidosListaActivos from './PedidosListaActivos';
 import CatalogoProductos from './CatalogoProductos';
 import { filtrarProductos, filtrarPedidosActivos } from './pedidoListas';
 import usePedidosDatos from './usePedidosDatos';
 import usePedidoRegistro from './usePedidoRegistro';
+import { registrarPagoPedido, recuperarComprobantePedido } from './pedidoPagoServicio';
 
 // ==========================================
 // COMPONENTE PRINCIPAL
@@ -63,11 +67,22 @@ function Pedidos() {
 
   const [enviando, setEnviando] = useState(false);
   const [pedidoOcupado, setPedidoOcupado] = useState(null);
-  const [mensaje, setMensaje] = useState(null);
+  const [mensaje, setMensaje] = useAvisoResultado();
 
   const [modal, setModal] = useState(null);
   const [pedidoRegistrado, setPedidoRegistrado] = useState(null);
   const [comprobanteActivo, setComprobanteActivo] = useState(null);
+  const [pedidoCobro, setPedidoCobro] = useState(null);
+  const [modoCobro, setModoCobro] = useState('pago');
+  const [pedidoEntrega, setPedidoEntrega] = useState(null);
+  const [errorEntrega, setErrorEntrega] = useState('');
+  const [cobrando, setCobrando] = useState(false);
+  const [erroresCobro, setErroresCobro] = useState({});
+  const [errorCobro, setErrorCobro] = useState('');
+  const [formularioCobro, setFormularioCobro] = useState({
+    metodoPago: 'Efectivo', comprobante: 'Boleta', dniCliente: '',
+    rucCliente: '', razonSocialCliente: '',
+  });
 
   const [procesandoPdf, setProcesandoPdf] = useState(false);
   const [errorPdf, setErrorPdf] = useState('');
@@ -88,9 +103,9 @@ function Pedidos() {
 
   const formularioBloqueado = enviando || requiereRevision;
 
-  const avisar = (texto, tipo = 'error') => {
+  const avisar = useCallback((texto, tipo = 'error') => {
     setMensaje({ texto, tipo });
-  };
+  }, [setMensaje]);
 
   const notificarActualizacion = () => {
     window.dispatchEvent(
@@ -101,6 +116,7 @@ function Pedidos() {
   const cerrarModal = useCallback(() => {
     setModal(null);
     setErrorPdf('');
+    setErrorEntrega('');
   }, []);
 
   function cambiarCampo(campo, valor) {
@@ -350,6 +366,75 @@ function Pedidos() {
     setComprobanteActivo, setPedidoRegistrado, limpiarPedido,
     notificarActualizacion, avisar, setRequiereRevision,
   });
+
+  function iniciarCobro(pedido) {
+    if (!puedeRegistrar || pedido.estado !== 'Listo' || normalizar(pedido.estadoPago) === 'pagado') return;
+    setPedidoCobro(pedido);
+    setModoCobro('pago');
+    setFormularioCobro({ metodoPago: 'Efectivo', comprobante: 'Boleta', dniCliente: '', rucCliente: '', razonSocialCliente: '' });
+    setErroresCobro({});
+    setErrorCobro('');
+    setModal('cobro-pedido');
+  }
+
+  function iniciarRecuperacionComprobante(pedido) {
+    if (!puedeRegistrar || !pedido.ventaId || normalizar(pedido.estadoPago) !== 'pagado') return;
+    setPedidoCobro(pedido);
+    setModoCobro('recuperar');
+    setFormularioCobro({ metodoPago: pedido.metodoPago || 'Efectivo', comprobante: 'Boleta', dniCliente: '', rucCliente: '', razonSocialCliente: '' });
+    setErroresCobro({});
+    setErrorCobro('');
+    setModal('cobro-pedido');
+  }
+
+  function cambiarCampoCobro(campo, valor) {
+    setFormularioCobro(anterior => ({ ...anterior, [campo]: valor }));
+    setErroresCobro(anterior => ({ ...anterior, [campo]: undefined }));
+  }
+
+  async function confirmarCobro() {
+    if (!puedeRegistrar || !pedidoCobro || bloqueoAccion.current || cobrando) return;
+    const errores = {};
+    if (formularioCobro.comprobante === 'Ticket' && !/^\d{8}$/.test(formularioCobro.dniCliente)) {
+      errores.dniCliente = 'Ingresa un DNI de 8 dígitos.';
+    }
+    if (formularioCobro.comprobante === 'Factura') {
+      if (!/^\d{11}$/.test(formularioCobro.rucCliente)) errores.rucCliente = 'Ingresa un RUC de 11 dígitos.';
+      if (!formularioCobro.razonSocialCliente.trim()) errores.razonSocialCliente = 'Ingresa la razón social.';
+    }
+    setErroresCobro(errores);
+    if (Object.keys(errores).length) return;
+
+    bloqueoAccion.current = true;
+    setCobrando(true);
+    setPedidoOcupado(pedidoCobro.idPedido);
+    setErrorCobro('');
+    try {
+      const venta = modoCobro === 'recuperar'
+        ? await recuperarComprobantePedido({ ...pedidoCobro, nombreCliente: nombreCliente(pedidoCobro) }, formularioCobro)
+        : await registrarPagoPedido({ ...pedidoCobro, nombreCliente: nombreCliente(pedidoCobro) }, formularioCobro,
+          pedidoCobro.ventaId ? { idVenta: pedidoCobro.ventaId } : null);
+      setPedidosActivos(anterior => anterior.map(item => item.idPedido === pedidoCobro.idPedido
+        ? { ...item, estadoPago: venta.estadoPago || 'PAGADO', ventaId: venta.idVenta,
+          comprobanteDisponible: venta.comprobanteDisponible ?? true }
+        : item));
+      setModal(null);
+      setPedidoCobro(null);
+      avisar(modoCobro === 'recuperar'
+        ? `Comprobante de ${formatoOrden(pedidoCobro.numOrden)} recuperado.`
+        : `Pedido pagado correctamente. ${formatoOrden(pedidoCobro.numOrden)}.`, 'exito');
+      notificarActualizacion();
+      await cargarPedidosActivos();
+    } catch (error) {
+      setErrorCobro(mensajeError(error));
+      await cargarPedidosActivos();
+    } finally {
+      bloqueoAccion.current = false;
+      setCobrando(false);
+      setPedidoOcupado(null);
+    }
+  }
+
   // ACTUALIZAR ESTADO DEL PEDIDO
   // ==========================================
 
@@ -363,9 +448,14 @@ function Pedidos() {
     const configuracion = ESTADOS[pedido.estado];
 
     if (!configuracion) return;
-
-    if (!pedido.idCliente || !pedido.idUsuario) {
-      avisar('El pedido no contiene los datos necesarios.');
+    if (configuracion.siguiente === 'Entregado') {
+      if (normalizar(pedido.estadoPago) !== 'pagado') {
+        avisar('Registra el pago antes de entregar el pedido.');
+        return;
+      }
+      setPedidoEntrega(pedido);
+      setErrorEntrega('');
+      setModal('confirmacion-entrega');
       return;
     }
 
@@ -377,14 +467,7 @@ function Pedidos() {
     try {
       const respuesta = await actualizarPedido(
         pedido.idPedido,
-        {
-          idCliente: pedido.idCliente,
-          idUsuario: pedido.idUsuario,
-          estado: configuracion.siguiente,
-          tipoEntrega: pedido.tipoEntrega,
-          metodoPago: pedido.metodoPago,
-          referencia: pedido.referencia ?? null
-        }
+        { estado: configuracion.siguiente }
       );
 
       validarRespuesta(respuesta);
@@ -398,12 +481,6 @@ function Pedidos() {
                   estado: configuracion.siguiente
                 }
               : item
-          )
-          .filter(item =>
-            Object.prototype.hasOwnProperty.call(
-              ESTADOS,
-              item.estado
-            )
           )
       );
 
@@ -423,6 +500,30 @@ function Pedidos() {
 
       await cargarPedidosActivos();
 
+    } finally {
+      bloqueoAccion.current = false;
+      setPedidoOcupado(null);
+    }
+  }
+
+  async function confirmarEntrega() {
+    const pedido = pedidoEntrega;
+    if (!puedeRegistrar || !pedido || normalizar(pedido.estadoPago) !== 'pagado'
+      || bloqueoAccion.current || bloqueoCargaActivos.current) return;
+    bloqueoAccion.current = true;
+    setPedidoOcupado(pedido.idPedido);
+    try {
+      validarRespuesta(await actualizarPedido(pedido.idPedido, { estado: 'Entregado' }));
+      setPedidosActivos(anterior => anterior.map(item => item.idPedido === pedido.idPedido
+        ? { ...item, estado: 'Entregado' } : item));
+      setModal(null);
+      setPedidoEntrega(null);
+      avisar(`Pedido entregado correctamente. ${formatoOrden(pedido.numOrden)}.`, 'exito');
+      notificarActualizacion();
+      await cargarPedidosActivos();
+    } catch (error) {
+      setErrorEntrega('No se pudo confirmar la entrega. ' + mensajeError(error));
+      await cargarPedidosActivos();
     } finally {
       bloqueoAccion.current = false;
       setPedidoOcupado(null);
@@ -464,15 +565,13 @@ function Pedidos() {
 
     try {
       await obtenerPdfComprobante(
-        comprobanteActivo.idComprobante,
+        comprobanteActivo,
         descargar
       );
+      if (descargar) avisar('Comprobante listo. Se inició la descarga correctamente.', 'exito');
 
     } catch (error) {
-      setErrorPdf(
-        'No se pudo obtener el PDF. ' +
-        mensajeError(error)
-      );
+      setErrorPdf('No se pudo descargar el comprobante. Inténtalo nuevamente.');
 
     } finally {
       bloqueoPdf.current = false;
@@ -582,21 +681,6 @@ function Pedidos() {
             </div>
           </div>
 
-          <div className="topbar-user">
-            <div className="user-meta">
-              <strong>
-                {usuario?.nombre || 'Usuario'}{' '}
-                {usuario?.apellido || ''}
-              </strong>
-
-              <span>{usuario?.rol}</span>
-            </div>
-
-            <div className="user-avatar" aria-hidden="true">
-              {(usuario?.nombre || 'U')[0].toUpperCase()}
-              {(usuario?.apellido || '').slice(0, 1).toUpperCase()}
-            </div>
-          </div>
         </header>
 
         {/* NAVEGACIÓN */}
@@ -1096,7 +1180,8 @@ function Pedidos() {
           pedidos={pedidosActivos} filtroEstado={filtroEstado} setFiltroEstado={setFiltroEstado}
           busqueda={busquedaPedido} setBusqueda={setBusquedaPedido} error={errorActivos}
           visibles={pedidosVisibles} puedeRegistrar={puedeRegistrar} nombreCliente={nombreCliente}
-          avanzarEstado={avanzarEstado} verComprobante={verComprobante} />
+          avanzarEstado={avanzarEstado} iniciarCobro={iniciarCobro}
+          verComprobante={verComprobante} recuperarComprobante={iniciarRecuperacionComprobante} />
       </div>
 
             <ModalConfirmacionPedido abierto={modal === 'confirmacion'} cerrar={cerrarModal}
@@ -1107,7 +1192,13 @@ function Pedidos() {
       <ModalPedidoExitoso abierto={modal === 'exito'} pedido={pedidoRegistrado}
         comprobante={comprobanteActivo} cerrar={cerrarModal} setModal={setModal} />
       <ModalComprobante abierto={modal === 'comprobante'} comprobante={comprobanteActivo}
-        procesando={procesandoPdf} error={errorPdf} cerrar={cerrarModal} gestionarPdf={gestionarPdf} />    </main>
+        procesando={procesandoPdf} error={errorPdf} cerrar={cerrarModal} gestionarPdf={gestionarPdf} />
+      <ModalCobroPedido pedido={modal === 'cobro-pedido' ? pedidoCobro : null}
+        modo={modoCobro} formulario={formularioCobro} cambiarCampo={cambiarCampoCobro} errores={erroresCobro}
+        procesando={cobrando} error={errorCobro} cerrar={cerrarModal} confirmar={confirmarCobro} />
+      <ModalConfirmacionEntrega pedido={modal === 'confirmacion-entrega' ? pedidoEntrega : null}
+        ocupado={pedidoOcupado !== null} error={errorEntrega} cerrar={cerrarModal} confirmar={confirmarEntrega} />
+    </main>
   );
 }
 

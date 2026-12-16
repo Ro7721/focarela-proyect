@@ -18,7 +18,7 @@ export default function ProductCard({ producto, agregarProducto }: Props) {
         <img
           src={imagen || IMAGEN_FALLBACK}
           alt={`Imagen de ${producto.nombre} del menú Focarela`}
-          className="w-full h-full object-cover hover:scale-105 duration-300"
+          className="w-full h-full object-contain object-center"
           width="600"
           height="400"
           loading="lazy"

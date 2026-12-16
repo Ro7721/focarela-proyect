@@ -53,6 +53,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**", "/openapi.yaml")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/usuario/login", "/api/publico/pedidos").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/publico/pedidos/seguimiento").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/publico/pedidos/*").permitAll()
 
                         // Los productos activos son el único catálogo público.
                         .requestMatchers(HttpMethod.GET, "/producto/admin/listar").hasRole("ADMIN")

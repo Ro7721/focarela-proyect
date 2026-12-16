@@ -5,12 +5,14 @@ import Button from '../../../components/ui/Button';
 interface Props {
   cantidad: number;
   abrirCarrito: () => void;
+  abrirSeguimiento: () => void;
   irAlMenu: () => void;
 }
 
 export default function Hero({
   cantidad,
   abrirCarrito,
+  abrirSeguimiento,
   irAlMenu,
 }: Props) {
   return (
@@ -41,13 +43,26 @@ export default function Hero({
               Ver menú
             </Button>
 
+            <Button
+              type="button"
+              onClick={abrirSeguimiento}
+              className="store-nav-button font-semibold hover:text-red-700 px-2 py-1"
+              aria-label="Consultar seguimiento de pedido"
+              title="Consultar seguimiento de pedido"
+            >
+              Seguimiento
+            </Button>
+
             <button
               type="button"
               onClick={abrirCarrito}
               className="store-nav-cart bg-red-700 text-white rounded-full px-4 sm:px-6 py-2.5 sm:py-3 flex items-center gap-2 hover:bg-red-800"
-              aria-label={`Abrir mi pedido, ${cantidad} productos`}
+              aria-label={`Abrir mi pedido, ${cantidad} ${cantidad === 1 ? "producto" : "productos"}`}
+              title="Abrir carrito"
             >
-              Mi pedido
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.2 6l.7 3h10.8l1.4-5H5.7L5.3 2H2v2h1.7l2.1 10.1A2.5 2.5 0 0 0 8.2 16H19v-2H8.2a.5.5 0 0 1-.5-.4L7.5 11h11.7l2-7H6.1L6 3.5 6.2 6Z" />
+              </svg>
               <span className="bg-white text-red-700 min-w-7 h-7 px-1 rounded-full flex justify-center items-center font-bold">
                 {cantidad}
               </span>

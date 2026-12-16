@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.epiis.backfocarela.dto.request.RequestPedido;
 import com.epiis.backfocarela.dto.response.ResponseDetallePedido;
@@ -23,6 +25,7 @@ import com.epiis.backfocarela.model.Usuario;
 import com.epiis.backfocarela.repository.ClienteRepo;
 import com.epiis.backfocarela.repository.PedidoRepo;
 import com.epiis.backfocarela.repository.UsuarioRepo;
+import com.epiis.backfocarela.repository.VentaRepo;
 
 @Service
 public class BusinessPedido {
@@ -37,6 +40,7 @@ public class BusinessPedido {
     private final PedidoWriter pedidoWriter;
     private final PedidoMapper pedidoMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final VentaRepo ventaRepo;
 
     public BusinessPedido(
             PedidoRepo pedidoRepo,
@@ -44,7 +48,8 @@ public class BusinessPedido {
             ClienteRepo clienteRepo,
             PedidoWriter pedidoWriter,
             PedidoMapper pedidoMapper,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            VentaRepo ventaRepo) {
 
         this.pedidoRepo = pedidoRepo;
         this.usuarioRepo = usuarioRepo;
@@ -52,6 +57,7 @@ public class BusinessPedido {
         this.pedidoWriter = pedidoWriter;
         this.pedidoMapper = pedidoMapper;
         this.eventPublisher = eventPublisher;
+        this.ventaRepo = ventaRepo;
     }
 
     // INSERTAR PEDIDO
@@ -91,6 +97,13 @@ public class BusinessPedido {
         pedidoWriter.guardarDetalles(pedido, request.getDetalles());
 
         ResponsePedido response = pedidoMapper.map(pedido);
+        int cantidadItems = response.getDetalles().stream()
+                .map(ResponseDetallePedido::getCantidad)
+                .filter(cantidad -> cantidad != null)
+                .mapToInt(Integer::intValue).sum();
+        eventPublisher.publishEvent(new PedidoRealtimeEvent("pedido_creado",
+                new PedidoRealtimeEvent.Payload(pedido.getIdPedido(), pedido.getEstado(),
+                        new PedidoRealtimeEvent.Resumen(pedido.getCliente().getNombre(), cantidadItems))));
         response.addMessage("Pedido registrado correctamente.");
         return response;
     }
@@ -115,7 +128,9 @@ public class BusinessPedido {
     // ACTUALIZAR PEDIDO
     @Transactional
     public ResponsePedido update(String id, RequestPedido request) {
-        Pedido pedido = pedidoRepo.findById(id).orElse(null);
+        // Compartir el bloqueo del pedido con el flujo de cobro evita una
+        // carrera entre confirmar el pago y entregar el pedido.
+        Pedido pedido = pedidoRepo.findByIdForPaymentUpdate(id).orElse(null);
         if (pedido == null) {
             ResponsePedido response = new ResponsePedido();
             response.error();
@@ -133,6 +148,9 @@ public class BusinessPedido {
 
         String rol = rolActual();
         validarTransicion(estadoActual, estadoSolicitado, rol);
+        if (!"Entregado".equals(estadoActual) && "Entregado".equals(estadoSolicitado)) {
+            validarPagoParaEntrega(id);
+        }
         if ("COCINA".equals(rol) && (request.getDetalles() != null
                 || !esVacio(request.getIdCliente()) || !esVacio(request.getIdUsuario())
                 || request.getTipoEntrega() != null || request.getMetodoPago() != null
@@ -218,6 +236,14 @@ public class BusinessPedido {
         if (!permitida) {
             throw new AccessDeniedException(
                     "El rol " + rol + " no puede pasar un pedido de '" + actual + "' a '" + siguiente + "'.");
+        }
+    }
+
+    private void validarPagoParaEntrega(String idPedido) {
+        List<com.epiis.backfocarela.model.Venta> ventas = ventaRepo.findByPedido_IdPedido(idPedido);
+        if (ventas.size() != 1 || !"PAGADO".equalsIgnoreCase(ventas.get(0).getEstadoPago())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se puede entregar el pedido: debe tener una única venta pagada. Si hay ventas duplicadas o anuladas, solicita revisión manual.");
         }
     }
 

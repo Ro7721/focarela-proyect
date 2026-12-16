@@ -1,3 +1,4 @@
+import { useAvisoResultado } from '../../context/NotificacionesContext';
 import React, {
   useCallback,
   useEffect,
@@ -225,7 +226,7 @@ function Reportes() {
 
   const [error, setError] = useState('');
   const [errorFiltro, setErrorFiltro] = useState('');
-  const [aviso, setAviso] = useState('');
+  const [aviso, setAviso] = useAvisoResultado();
 
   const bloqueoConsulta = useRef(false);
 
@@ -370,7 +371,7 @@ function Reportes() {
       bloqueoConsulta.current = false;
       setCargando(false);
     }
-  }, []);
+  }, [setAviso]);
 
   useEffect(() => {
     consultarReporte(periodoActual());

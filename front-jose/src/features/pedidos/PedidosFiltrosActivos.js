@@ -14,7 +14,7 @@ export default function PedidosFiltrosActivos({ estados, pedidos, filtroEstado, 
     <div className="pedido-filtros">
       <div className="form-field">
         <label htmlFor="buscar-pedido">Buscar pedido</label>
-        <input id="buscar-pedido" type="search" placeholder="PED-001, cliente o referencia..."
+        <input id="buscar-pedido" type="search" placeholder="N° 7, PED-007, cliente o fecha..."
           value={busqueda} onChange={evento => setBusqueda(evento.target.value)} />
       </div>
       <div className="form-field">

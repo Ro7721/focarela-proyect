@@ -1,9 +1,10 @@
 import { listarVentas } from '../../services/api/venta/apiventa';
 import { obtenerComprobantePorVenta, abrirPdfComprobante } from '../../services/api/comprobante/apicomprobante';
 import { normalizar, validarLista, validarRespuesta } from './pedidoUtils';
+import { nombreComprobante } from '../../utils/descargaPdf';
 
 export async function consultarComprobantePedido(pedido) {
-  let idVenta = pedido.idVenta || pedido.venta?.idVenta;
+  let idVenta = pedido.idVenta || pedido.ventaId || pedido.venta?.idVenta;
   if (!idVenta) {
     const ventas = validarLista(await listarVentas());
     const venta = ventas.find(item =>
@@ -17,6 +18,7 @@ export async function consultarComprobantePedido(pedido) {
   return { ...documento, numOrden: pedido.numOrden };
 }
 
-export function obtenerPdfComprobante(idComprobante, descargar) {
-  return abrirPdfComprobante(idComprobante, descargar);
+export function obtenerPdfComprobante(comprobante, descargar) {
+  return abrirPdfComprobante(comprobante.idComprobante, descargar,
+    nombreComprobante(comprobante.tipoComprobante, comprobante.numOrden, comprobante.numeroComprobante));
 }
